@@ -56,10 +56,20 @@ internal static class ContentBuilder
         return ext.Equals(".md", OIC) || ext.Equals(".markdown", OIC);
     }
 
+    // Above this, text/code is rendered plain (no Shiki) to avoid jank on huge files.
+    private const long HighlightCap = 2 * 1024 * 1024;   // 2 MB
+    // Above this, don't load the file into the DOM at all; show the open-with card.
+    private const long RenderCap = 25 * 1024 * 1024;     // 25 MB
+
     public static Result Build(string path)
     {
+        var ext = Path.GetExtension(path);
+        long size = 0;
+        try { size = new FileInfo(path).Length; } catch { }
+
         if (IsMarkdown(path))
         {
+            if (size > RenderCap) return FileCard(path, ext, size, $"Too large to render ({FormatSize(size)})");
             var md = File.ReadAllText(path);
             var html = Renderer.MarkdownToContent(md);
             return new Result(html,
@@ -68,34 +78,41 @@ internal static class ContentBuilder
                 NeedsMath: html.Contains("class=\"math\"", OIC));
         }
 
-        var ext = Path.GetExtension(path);
-        var name = Path.GetFileName(path);
-
         if (ImageExts.Contains(ext))
         {
-            var src = Uri.EscapeDataString(name); // resolved via the doc.local <base>
+            var src = Uri.EscapeDataString(Path.GetFileName(path)); // resolved via the doc.local <base>
             return new Result(
-                $"<div class=\"imageview\"><img src=\"{src}\" alt=\"{WebUtility.HtmlEncode(name)}\"></div>",
+                $"<div class=\"imageview\"><img src=\"{src}\" alt=\"{WebUtility.HtmlEncode(Path.GetFileName(path))}\"></div>",
                 false);
         }
 
         if (LangByExt.TryGetValue(ext, out var lang) || TextExts.Contains(ext))
         {
+            if (size > RenderCap) return FileCard(path, ext, size, $"Too large to render ({FormatSize(size)})");
             lang ??= "text";
             var code = WebUtility.HtmlEncode(File.ReadAllText(path));
+            if (size > HighlightCap)
+                return new Result(
+                    $"<div class=\"codefile\"><div class=\"note\">Syntax highlighting off (large file, {FormatSize(size)})</div><pre><code>{code}</code></pre></div>",
+                    false);
             return new Result(
                 $"<div class=\"codefile\"><pre><code class=\"language-{lang}\">{code}</code></pre></div>",
                 true);
         }
 
-        // Unknown / binary: metadata + open-with button (handled by chrome.js -> host).
-        long size = 0;
-        try { size = new FileInfo(path).Length; } catch { }
+        // Unknown / binary: metadata + open-with button.
+        return FileCard(path, ext, size, null);
+    }
+
+    private static Result FileCard(string path, string ext, long size, string? note)
+    {
+        var noteHtml = note is null ? "" : $"<div class=\"note\">{WebUtility.HtmlEncode(note)}</div>";
         return new Result(
             $"""
              <div class="filecard">
-               <div class="filename">{WebUtility.HtmlEncode(name)}</div>
+               <div class="filename">{WebUtility.HtmlEncode(Path.GetFileName(path))}</div>
                <div class="fileinfo">{(string.IsNullOrEmpty(ext) ? "file" : WebUtility.HtmlEncode(ext))} · {FormatSize(size)}</div>
+               {noteHtml}
                <button class="open-external" data-path="{WebUtility.HtmlEncode(path)}">Open with default app</button>
              </div>
              """,

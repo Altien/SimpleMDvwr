@@ -140,6 +140,10 @@ html, body { margin: 0; padding: 0; background: var(--canvas); }
 /* Plain (un-highlighted) code-file fallback also gets a usable look */
 .codefile pre { margin: 0; }
 
+.codefile .note, .filecard .note {
+  color: var(--muted); font-size: 85%; margin: 0 0 8px; font-style: italic;
+}
+
 /* Image view */
 .imageview { text-align: center; padding: 16px 0; }
 .imageview img { max-width: 100%; height: auto; }
