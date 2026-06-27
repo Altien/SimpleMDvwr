@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
@@ -6,9 +7,15 @@ namespace SimpleMDvwr;
 
 public partial class MainWindow : Window
 {
-    private const string DocHost = "doc.local";
+    private const string DocHost = "doc.local";   // current file's folder (relative links/images)
+    private const string TreeHost = "tree.local";  // sidebar root (file links)
+    private static readonly StringComparison OIC = StringComparison.OrdinalIgnoreCase;
+
     private readonly string? _initialFile;
+    private string? _currentFile;
     private string? _currentDir;
+    private string? _rootDir;
+    private string? _projectRoot;
 
     public MainWindow(string? filePath)
     {
@@ -26,6 +33,9 @@ public partial class MainWindow : Window
         var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
         await Web.EnsureCoreWebView2Async(env);
 
+        Web.CoreWebView2.NavigationStarting += OnNavigationStarting;
+        Web.CoreWebView2.WebMessageReceived += OnWebMessage;
+
         if (_initialFile is not null && File.Exists(_initialFile))
             LoadFile(_initialFile);
         else
@@ -35,19 +45,74 @@ public partial class MainWindow : Window
     private void LoadFile(string path)
     {
         path = Path.GetFullPath(path);
-        var dir = Path.GetDirectoryName(path)!;
+        _currentFile = path;
+        _currentDir = Path.GetDirectoryName(path)!;
+        _projectRoot = FindProjectRoot(_currentDir);
 
-        // Map the document's folder so relative links/images resolve via the <base> href.
-        if (_currentDir != dir)
+        // First file sets the root to its own folder. Keep an existing root unless the
+        // current file falls outside it (e.g. an in-doc link upward).
+        if (_rootDir is null || !IsUnder(path, _rootDir))
+            _rootDir = _currentDir;
+
+        MapHost(DocHost, _currentDir);
+        MapHost(TreeHost, _rootDir);
+        RenderCurrent();
+        Title = $"{Path.GetFileName(path)} — SimpleMDvwr";
+    }
+
+    private void RenderCurrent()
+    {
+        var body = Renderer.MarkdownToBody(File.ReadAllText(_currentFile!));
+        var tree = Tree.Build(_rootDir!, _currentFile!);
+        var showHome = _projectRoot is not null && !PathEqual(_projectRoot, _rootDir!);
+        var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;
+        var html = Renderer.Page(tree, body, $"https://{DocHost}/", Path.GetFileName(_rootDir!), tooltip);
+        Web.CoreWebView2.NavigateToString(html);
+    }
+
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        var uri = e.Uri;
+        if (string.IsNullOrEmpty(uri) || uri.StartsWith("about:") || uri.StartsWith("data:"))
+            return; // our own NavigateToString content load
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var u))
+            return;
+
+        // Local click into one of our virtual hosts.
+        string? baseDir = u.Host.Equals(TreeHost, OIC) ? _rootDir
+                        : u.Host.Equals(DocHost, OIC) ? _currentDir
+                        : null;
+        if (baseDir is not null)
         {
-            Web.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                DocHost, dir, CoreWebView2HostResourceAccessKind.Allow);
-            _currentDir = dir;
+            e.Cancel = true;
+            var rel = Uri.UnescapeDataString(u.AbsolutePath).TrimStart('/');
+            var local = Path.GetFullPath(Path.Combine(baseDir, rel));
+            if (Directory.Exists(local)) return;            // folders handled by <details>
+            if (!File.Exists(local)) return;
+            if (IsMarkdown(local))
+                Dispatcher.BeginInvoke(() => LoadFile(local));
+            else
+                OpenExternally(local);                       // slice 4 will render more types in-app
+            return;
         }
 
-        var html = Renderer.RenderMarkdown(File.ReadAllText(path), $"https://{DocHost}/");
-        Web.CoreWebView2.NavigateToString(html);
-        Title = $"{Path.GetFileName(path)} — SimpleMDvwr";
+        // External link -> system browser.
+        if (u.Scheme is "http" or "https" or "mailto")
+        {
+            e.Cancel = true;
+            OpenExternally(uri);
+        }
+    }
+
+    private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        var msg = e.TryGetWebMessageAsString();
+        if (msg == "home" && _projectRoot is not null)
+        {
+            _rootDir = _projectRoot;
+            MapHost(TreeHost, _rootDir);
+            RenderCurrent();
+        }
     }
 
     private void ShowPlaceholder()
@@ -57,4 +122,37 @@ public partial class MainWindow : Window
             "about:blank");
         Web.CoreWebView2.NavigateToString(html);
     }
+
+    private void MapHost(string host, string dir)
+    {
+        try { Web.CoreWebView2.ClearVirtualHostNameToFolderMapping(host); } catch { /* not mapped yet */ }
+        Web.CoreWebView2.SetVirtualHostNameToFolderMapping(host, dir, CoreWebView2HostResourceAccessKind.Allow);
+    }
+
+    private static void OpenExternally(string target)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch { /* nothing sensible to do if the shell can't open it */ }
+    }
+
+    private static bool IsMarkdown(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return ext.Equals(".md", OIC) || ext.Equals(".markdown", OIC);
+    }
+
+    private static string? FindProjectRoot(string startDir)
+    {
+        for (var d = new DirectoryInfo(startDir); d is not null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, ".git")) ||
+                File.Exists(Path.Combine(d.FullName, ".git")))   // .git file = worktree/submodule
+                return d.FullName;
+        return null;
+    }
+
+    private static bool IsUnder(string path, string dir) =>
+        path.StartsWith(dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, OIC);
+
+    private static bool PathEqual(string a, string b) =>
+        string.Equals(a.TrimEnd(Path.DirectorySeparatorChar), b.TrimEnd(Path.DirectorySeparatorChar), OIC);
 }

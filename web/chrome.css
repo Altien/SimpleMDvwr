@@ -1,0 +1,52 @@
+/* Two-pane app chrome: sidebar tree + content. */
+
+html, body { height: 100%; }
+body.app {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#sidebar {
+  overflow: auto;
+  background: var(--canvas-subtle);
+  border-right: 1px solid var(--border);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--fg);
+}
+#sidebar-header {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px;
+  background: var(--canvas-subtle);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+#sidebar-header .folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#homeBtn {
+  flex: none; cursor: pointer;
+  border: 1px solid var(--border); background: var(--canvas);
+  border-radius: 6px; padding: 2px 8px; font-size: 14px; line-height: 1.2; color: var(--fg);
+}
+#homeBtn:hover { background: var(--code-bg); }
+#sidebar-tree { padding: 8px 6px; }
+
+details > summary { cursor: pointer; list-style: none; padding: 2px 4px; border-radius: 6px; }
+details > summary::-webkit-details-marker { display: none; }
+summary.dir::before { content: "\25B8\00a0"; color: var(--muted); }   /* ▸ */
+details[open] > summary.dir::before { content: "\25BE\00a0"; }        /* ▾ */
+summary.dir:hover, a.file:hover { background: var(--code-bg); }
+.children { margin-left: 12px; border-left: 1px solid var(--border-muted); padding-left: 6px; }
+
+a.file {
+  display: block; padding: 2px 4px 2px 18px; border-radius: 6px;
+  color: var(--fg); text-decoration: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+a.file.current, a.file.current:hover { background: var(--accent-emphasis); color: #fff; }
+
+#content { overflow: auto; height: 100vh; background: var(--canvas); }
+/* markdown-body keeps its own max-width/padding inside the content pane */

@@ -20,6 +20,19 @@ public partial class App : Application
             return;
         }
 
+        // Headless two-pane render: --render-page <in.md> <out.html>. Root = file's folder.
+        if (e.Args.Length >= 3 && e.Args[0] == "--render-page")
+        {
+            var file = Path.GetFullPath(e.Args[1]);
+            var root = e.Args.Length >= 4 ? Path.GetFullPath(e.Args[3]) : Path.GetDirectoryName(file)!;
+            var body = Renderer.MarkdownToBody(File.ReadAllText(file));
+            var tree = Tree.Build(root, file);
+            File.WriteAllText(e.Args[2],
+                Renderer.Page(tree, body, "https://doc.local/", Path.GetFileName(root), null));
+            Shutdown(0);
+            return;
+        }
+
         var filePath = e.Args.FirstOrDefault(a => !a.StartsWith("--"));
         new MainWindow(filePath).Show();
     }
