@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
 namespace SimpleMDvwr;
@@ -18,11 +19,23 @@ public partial class MainWindow : Window
     private string? _rootDir;
     private string? _projectRoot;
 
+    private readonly FileSystemWatcher _watcher = new();
+    private readonly DispatcherTimer _reloadTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    private string? _pendingScroll;
+
     public MainWindow(string? filePath)
     {
         _initialFile = filePath;
         InitializeComponent();
         Loaded += OnLoaded;
+
+        // Live reload: editors fire several change events per save, so debounce.
+        _reloadTimer.Tick += (_, _) => { _reloadTimer.Stop(); _ = ReloadCurrentAsync(); };
+        _watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size;
+        FileSystemEventHandler bump = (_, _) => Dispatcher.BeginInvoke(() => { _reloadTimer.Stop(); _reloadTimer.Start(); });
+        _watcher.Changed += bump;
+        _watcher.Created += bump;
+        _watcher.Renamed += (_, _) => Dispatcher.BeginInvoke(() => { _reloadTimer.Stop(); _reloadTimer.Start(); });
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -41,6 +54,7 @@ public partial class MainWindow : Window
 
         Web.CoreWebView2.NavigationStarting += OnNavigationStarting;
         Web.CoreWebView2.WebMessageReceived += OnWebMessage;
+        Web.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
 
         if (_initialFile is not null && File.Exists(_initialFile))
             LoadFile(_initialFile);
@@ -64,6 +78,33 @@ public partial class MainWindow : Window
         MapHost(TreeHost, _rootDir);
         RenderCurrent();
         Title = $"{Path.GetFileName(path)} — SimpleMDvwr";
+
+        // Watch the now-current file for external edits.
+        _reloadTimer.Stop();
+        _watcher.EnableRaisingEvents = false;
+        _watcher.Path = _currentDir;
+        _watcher.Filter = Path.GetFileName(path);
+        _watcher.EnableRaisingEvents = true;
+    }
+
+    // Re-render the current file in place, preserving the content scroll position.
+    private async Task ReloadCurrentAsync()
+    {
+        if (_currentFile is null || !File.Exists(_currentFile)) return;
+        try { _pendingScroll = await Web.CoreWebView2.ExecuteScriptAsync("document.getElementById('content')?.scrollTop"); }
+        catch { _pendingScroll = null; }
+        try { RenderCurrent(); }
+        catch (IOException) { _reloadTimer.Start(); } // file still being written; try again shortly
+    }
+
+    private async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (_pendingScroll is null) return;
+        var scroll = _pendingScroll;
+        _pendingScroll = null;
+        if (scroll is "null" or "") return;
+        try { await Web.CoreWebView2.ExecuteScriptAsync($"{{var c=document.getElementById('content'); if(c) c.scrollTop={scroll};}}"); }
+        catch { /* best effort */ }
     }
 
     private void RenderCurrent()
