@@ -9,6 +9,14 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // File-association management (no window).
+        switch (e.Args.FirstOrDefault())
+        {
+            case "--register": FileAssociation.Register(); FileAssociation.PromptSetDefault(IntPtr.Zero); Shutdown(0); return;
+            case "--register-quiet": FileAssociation.Register(); Shutdown(0); return;  // registry only (tests)
+            case "--unregister": FileAssociation.Unregister(); Shutdown(0); return;
+        }
+
         // Headless render mode (testing/debugging): --render-to-html <in.md> <out.html>
         // Renders without showing a window, then exits. Doubles as the slice's self-check.
         if (e.Args.Length >= 3 && e.Args[0] == "--render-to-html")

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
@@ -58,9 +59,30 @@ public partial class MainWindow : Window
         Web.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
 
         if (_initialFile is not null && File.Exists(_initialFile))
+        {
             LoadFile(_initialFile);
+            MaybeOfferAssociation();
+        }
         else
             ShowPlaceholder();
+    }
+
+    // On launch with a file: if we're not the default .md handler, offer to set it
+    // (unless the user said don't-ask-again).
+    private void MaybeOfferAssociation()
+    {
+        if (_settings.AssociationPromptDismissed || FileAssociation.IsDefault()) return;
+        var r = MessageBox.Show(this,
+            "Make SimpleMDvwr the default app for Markdown (.md) files?\n\n" +
+            "Yes — choose it as default now\nNo — remind me later\nCancel — don't ask again",
+            "SimpleMDvwr", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (r == MessageBoxResult.Yes)
+            FileAssociation.PromptSetDefault(new WindowInteropHelper(this).Handle);
+        else if (r == MessageBoxResult.Cancel)
+        {
+            _settings.AssociationPromptDismissed = true;
+            _settings.Save();
+        }
     }
 
     private void LoadFile(string path)
