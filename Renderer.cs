@@ -17,6 +17,10 @@ internal static class Renderer
 
     public static string MarkdownToBody(string markdown) => Markdown.ToHtml(markdown, Pipeline);
 
+    // Frontmatter card (if any) + rendered body.
+    public static string MarkdownToContent(string markdown) =>
+        Frontmatter.CardHtml(markdown) + MarkdownToBody(markdown);
+
     // Standalone single-pane document (no sidebar).
     public static string RenderMarkdown(string markdown, string baseHref)
     {
@@ -32,7 +36,7 @@ internal static class Renderer
             </head>
             <body>
             <article class="markdown-body">
-            {{MarkdownToBody(markdown)}}
+            {{MarkdownToContent(markdown)}}
             </article>
             </body>
             </html>

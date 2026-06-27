@@ -90,6 +90,26 @@ html, body { margin: 0; padding: 0; background: var(--canvas); }
 
 .markdown-body hr { height: .25em; padding: 0; margin: 24px 0; background: var(--border); border: 0; }
 
+/* Frontmatter metadata card */
+.fm-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas-subtle);
+  padding: 14px 18px;
+  margin-bottom: 24px;
+}
+.fm-title { font-size: 1.4em; font-weight: 600; margin-bottom: 10px; line-height: 1.25; }
+.fm-rows { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; align-items: start; }
+.fm-key { color: var(--muted); font-weight: 600; }
+.fm-chip {
+  display: inline-block; padding: 1px 8px; margin: 1px 4px 1px 0;
+  background: var(--code-bg); border-radius: 999px; font-size: 85%;
+}
+.fm-sub { display: flex; flex-direction: column; gap: 2px; }
+.fm-subrow { display: flex; gap: 8px; }
+.fm-subkey { color: var(--muted); min-width: 90px; }
+.fm-compact { font-family: ui-monospace, Consolas, monospace; font-size: 85%; background: var(--code-bg); padding: .1em .4em; border-radius: 6px; }
+
 .markdown-body kbd {
   display: inline-block; padding: 3px 5px; font-size: 11px; line-height: 10px;
   color: var(--fg); vertical-align: middle; background: var(--canvas-subtle);

@@ -62,7 +62,7 @@ public partial class MainWindow : Window
 
     private void RenderCurrent()
     {
-        var body = Renderer.MarkdownToBody(File.ReadAllText(_currentFile!));
+        var body = Renderer.MarkdownToContent(File.ReadAllText(_currentFile!));
         var tree = Tree.Build(_rootDir!, _currentFile!);
         var showHome = _projectRoot is not null && !PathEqual(_projectRoot, _rootDir!);
         var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;

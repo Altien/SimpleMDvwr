@@ -25,7 +25,7 @@ public partial class App : Application
         {
             var file = Path.GetFullPath(e.Args[1]);
             var root = e.Args.Length >= 4 ? Path.GetFullPath(e.Args[3]) : Path.GetDirectoryName(file)!;
-            var body = Renderer.MarkdownToBody(File.ReadAllText(file));
+            var body = Renderer.MarkdownToContent(File.ReadAllText(file));
             var tree = Tree.Build(root, file);
             File.WriteAllText(e.Args[2],
                 Renderer.Page(tree, body, "https://doc.local/", Path.GetFileName(root), null));
