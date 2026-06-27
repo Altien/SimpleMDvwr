@@ -1,5 +1,9 @@
+using System.IO;
 using System.Net;
 using Markdig;
+using Markdig.Renderers;
+using Markdig.Renderers.Html;
+using Markdig.Syntax;
 
 namespace SimpleMDvwr;
 
@@ -8,14 +12,28 @@ namespace SimpleMDvwr;
 internal static class Renderer
 {
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
-        .UseAdvancedExtensions()   // GFM: tables, task lists, autolinks, footnotes, ...
-        .UseYamlFrontMatter()      // keep frontmatter out of the rendered body (card comes later)
+        .UseAdvancedExtensions()        // GFM: tables, task lists, autolinks, footnotes, ...
+        .UseYamlFrontMatter()           // keep frontmatter out of the body (rendered as a card)
+        .UseEmojiAndSmiley(false) // :shortcode: emoji, GitHub-style (no ascii smileys)
+        .UseMathematics()               // $...$ / $$...$$ -> \(..\) / \[..\] for KaTeX
         .Build();
 
     private static readonly string Css = Assets.Text("markdown.css") + "\n" + Assets.Text("chrome.css");
     private static readonly string ChromeJs = Assets.Text("chrome.js");
 
-    public static string MarkdownToBody(string markdown) => Markdown.ToHtml(markdown, Pipeline);
+    public static string MarkdownToBody(string markdown)
+    {
+        var doc = Markdown.Parse(markdown, Pipeline);
+        using var sw = new StringWriter();
+        var renderer = new HtmlRenderer(sw);
+        Pipeline.Setup(renderer);
+        // Mermaid fenced blocks become <pre class="mermaid"> so mermaid (not Shiki) renders them.
+        renderer.ObjectRenderers.TryRemove<CodeBlockRenderer>();
+        renderer.ObjectRenderers.Add(new MermaidCodeBlockRenderer());
+        renderer.Render(doc);
+        sw.Flush();
+        return sw.ToString();
+    }
 
     // Frontmatter card (if any) + rendered body.
     public static string MarkdownToContent(string markdown) =>
@@ -44,9 +62,10 @@ internal static class Renderer
     }
 
     // Two-pane app page. homeTooltip null => Home button hidden.
-    // libScripts: extra <script src> URLs (e.g. the Shiki bundle), injected only when needed.
+    // libScripts / libStyles: extra <script>/<link> URLs (Shiki, mermaid, KaTeX), injected only when needed.
     public static string Page(string sidebarHtml, string contentHtml, string baseHref,
-        string rootName, string? homeTooltip, IEnumerable<string>? libScripts = null)
+        string rootName, string? homeTooltip,
+        IEnumerable<string>? libScripts = null, IEnumerable<string>? libStyles = null)
     {
         var safeBase = WebUtility.HtmlEncode(baseHref);
         var homeBtn = homeTooltip is null
@@ -55,6 +74,9 @@ internal static class Renderer
         var libs = libScripts is null
             ? ""
             : string.Concat(libScripts.Select(u => $"<script src=\"{WebUtility.HtmlEncode(u)}\"></script>"));
+        var styleLinks = libStyles is null
+            ? ""
+            : string.Concat(libStyles.Select(u => $"<link rel=\"stylesheet\" href=\"{WebUtility.HtmlEncode(u)}\">"));
         return $$"""
             <!doctype html>
             <html lang="en">
@@ -63,6 +85,7 @@ internal static class Renderer
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <base href="{{safeBase}}">
             <style>{{Css}}</style>
+            {{styleLinks}}
             </head>
             <body class="app">
             <nav id="sidebar">
@@ -75,5 +98,23 @@ internal static class Renderer
             </body>
             </html>
             """;
+    }
+}
+
+// Renders ```mermaid fenced blocks as <pre class="mermaid"> (raw graph text) instead of a
+// highlighted code block, so the mermaid lib renders them and Shiki leaves them alone.
+internal sealed class MermaidCodeBlockRenderer : CodeBlockRenderer
+{
+    protected override void Write(HtmlRenderer renderer, CodeBlock obj)
+    {
+        if (obj is FencedCodeBlock fenced &&
+            string.Equals(fenced.Info, "mermaid", StringComparison.OrdinalIgnoreCase))
+        {
+            renderer.Write("<pre class=\"mermaid\">");
+            renderer.WriteLeafRawLines(obj, writeEndOfLines: true, escape: true);
+            renderer.Write("</pre>");
+            return;
+        }
+        base.Write(renderer, obj);
     }
 }

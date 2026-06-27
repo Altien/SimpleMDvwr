@@ -27,9 +27,9 @@ public partial class App : Application
             var root = e.Args.Length >= 4 ? Path.GetFullPath(e.Args[3]) : Path.GetDirectoryName(file)!;
             var content = ContentBuilder.Build(file);
             var tree = Tree.Build(root, file);
-            var scripts = content.NeedsShiki ? new[] { "https://appassets.local/shiki.js" } : null;
+            var (scripts, styles) = ContentBuilder.AssetUrls(content);
             File.WriteAllText(e.Args[2],
-                Renderer.Page(tree, content.Html, "https://doc.local/", Path.GetFileName(root), null, scripts));
+                Renderer.Page(tree, content.Html, "https://doc.local/", Path.GetFileName(root), null, scripts, styles));
             Shutdown(0);
             return;
         }

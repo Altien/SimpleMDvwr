@@ -9,8 +9,7 @@ public partial class MainWindow : Window
 {
     private const string DocHost = "doc.local";       // current file's folder (relative links/images)
     private const string TreeHost = "tree.local";      // sidebar root (file links)
-    private const string AppHost = "appassets.local";  // bundled JS libs (Shiki, ...)
-    private static readonly string ShikiUrl = $"https://{AppHost}/shiki.js";
+    private const string AppHost = "appassets.local";  // bundled JS libs (Shiki, mermaid, KaTeX)
     private static readonly StringComparison OIC = StringComparison.OrdinalIgnoreCase;
 
     private readonly string? _initialFile;
@@ -73,9 +72,9 @@ public partial class MainWindow : Window
         var tree = Tree.Build(_rootDir!, _currentFile!);
         var showHome = _projectRoot is not null && !PathEqual(_projectRoot, _rootDir!);
         var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;
-        var scripts = content.NeedsShiki ? new[] { ShikiUrl } : null;
+        var (scripts, styles) = ContentBuilder.AssetUrls(content);
         var html = Renderer.Page(tree, content.Html, $"https://{DocHost}/",
-            Path.GetFileName(_rootDir!), tooltip, scripts);
+            Path.GetFileName(_rootDir!), tooltip, scripts, styles);
         Web.CoreWebView2.NavigateToString(html);
     }
 

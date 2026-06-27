@@ -7,9 +7,27 @@ namespace SimpleMDvwr;
 // NeedsShiki signals the host to lazy-load the Shiki bundle for this page.
 internal static class ContentBuilder
 {
-    public record Result(string Html, bool NeedsShiki);
+    public record Result(string Html, bool NeedsShiki, bool NeedsMermaid = false, bool NeedsMath = false);
 
+    public const string AssetBase = "https://appassets.local/";
     private static readonly StringComparison OIC = StringComparison.OrdinalIgnoreCase;
+
+    // Library <script>/<link> URLs needed for this content (lazy: only what's used).
+    public static (List<string> Scripts, List<string> Styles) AssetUrls(Result r)
+    {
+        var scripts = new List<string>();
+        var styles = new List<string>();
+        if (r.NeedsShiki) scripts.Add(AssetBase + "shiki.js");
+        if (r.NeedsMermaid) scripts.Add(AssetBase + "mermaid.js");
+        if (r.NeedsMath)
+        {
+            styles.Add(AssetBase + "katex/katex.min.css");
+            scripts.Add(AssetBase + "katex/katex.min.js");
+            scripts.Add(AssetBase + "katex/contrib/auto-render.min.js");
+            scripts.Add(AssetBase + "katex-init.js");
+        }
+        return (scripts, styles);
+    }
 
     private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase)
         { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg" };
@@ -44,7 +62,10 @@ internal static class ContentBuilder
         {
             var md = File.ReadAllText(path);
             var html = Renderer.MarkdownToContent(md);
-            return new Result(html, html.Contains("<pre", OIC)); // fenced code present?
+            return new Result(html,
+                NeedsShiki: html.Contains("language-", OIC),       // code blocks / code file
+                NeedsMermaid: html.Contains("class=\"mermaid\"", OIC),
+                NeedsMath: html.Contains("class=\"math\"", OIC));
         }
 
         var ext = Path.GetExtension(path);
