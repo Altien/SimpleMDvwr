@@ -7,8 +7,10 @@ namespace SimpleMDvwr;
 
 public partial class MainWindow : Window
 {
-    private const string DocHost = "doc.local";   // current file's folder (relative links/images)
-    private const string TreeHost = "tree.local";  // sidebar root (file links)
+    private const string DocHost = "doc.local";       // current file's folder (relative links/images)
+    private const string TreeHost = "tree.local";      // sidebar root (file links)
+    private const string AppHost = "appassets.local";  // bundled JS libs (Shiki, ...)
+    private static readonly string ShikiUrl = $"https://{AppHost}/shiki.js";
     private static readonly StringComparison OIC = StringComparison.OrdinalIgnoreCase;
 
     private readonly string? _initialFile;
@@ -32,6 +34,11 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(userData);
         var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
         await Web.EnsureCoreWebView2Async(env);
+
+        // Serve bundled JS libs (read-only) from the app's web/lib folder.
+        Web.CoreWebView2.SetVirtualHostNameToFolderMapping(
+            AppHost, Path.Combine(AppContext.BaseDirectory, "web", "lib"),
+            CoreWebView2HostResourceAccessKind.Allow);
 
         Web.CoreWebView2.NavigationStarting += OnNavigationStarting;
         Web.CoreWebView2.WebMessageReceived += OnWebMessage;
@@ -62,11 +69,13 @@ public partial class MainWindow : Window
 
     private void RenderCurrent()
     {
-        var body = Renderer.MarkdownToContent(File.ReadAllText(_currentFile!));
+        var content = ContentBuilder.Build(_currentFile!);
         var tree = Tree.Build(_rootDir!, _currentFile!);
         var showHome = _projectRoot is not null && !PathEqual(_projectRoot, _rootDir!);
         var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;
-        var html = Renderer.Page(tree, body, $"https://{DocHost}/", Path.GetFileName(_rootDir!), tooltip);
+        var scripts = content.NeedsShiki ? new[] { ShikiUrl } : null;
+        var html = Renderer.Page(tree, content.Html, $"https://{DocHost}/",
+            Path.GetFileName(_rootDir!), tooltip, scripts);
         Web.CoreWebView2.NavigateToString(html);
     }
 
@@ -78,7 +87,7 @@ public partial class MainWindow : Window
         if (!Uri.TryCreate(uri, UriKind.Absolute, out var u))
             return;
 
-        // Local click into one of our virtual hosts.
+        // Local click into one of our virtual hosts (sidebar or in-doc link).
         string? baseDir = u.Host.Equals(TreeHost, OIC) ? _rootDir
                         : u.Host.Equals(DocHost, OIC) ? _currentDir
                         : null;
@@ -87,12 +96,9 @@ public partial class MainWindow : Window
             e.Cancel = true;
             var rel = Uri.UnescapeDataString(u.AbsolutePath).TrimStart('/');
             var local = Path.GetFullPath(Path.Combine(baseDir, rel));
-            if (Directory.Exists(local)) return;            // folders handled by <details>
-            if (!File.Exists(local)) return;
-            if (IsMarkdown(local))
-                Dispatcher.BeginInvoke(() => LoadFile(local));
-            else
-                OpenExternally(local);                       // slice 4 will render more types in-app
+            if (Directory.Exists(local)) return;     // folders handled by <details>
+            if (File.Exists(local))
+                Dispatcher.BeginInvoke(() => LoadFile(local)); // all types render in-app
             return;
         }
 
@@ -107,11 +113,17 @@ public partial class MainWindow : Window
     private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         var msg = e.TryGetWebMessageAsString();
+        if (msg is null) return;
+
         if (msg == "home" && _projectRoot is not null)
         {
             _rootDir = _projectRoot;
             MapHost(TreeHost, _rootDir);
             RenderCurrent();
+        }
+        else if (msg.StartsWith("open:", OIC))
+        {
+            OpenExternally(msg["open:".Length..]);
         }
     }
 
@@ -133,12 +145,6 @@ public partial class MainWindow : Window
     {
         try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
         catch { /* nothing sensible to do if the shell can't open it */ }
-    }
-
-    private static bool IsMarkdown(string path)
-    {
-        var ext = Path.GetExtension(path);
-        return ext.Equals(".md", OIC) || ext.Equals(".markdown", OIC);
     }
 
     private static string? FindProjectRoot(string startDir)

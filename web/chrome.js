@@ -5,4 +5,9 @@
   if (home && vw) home.addEventListener('click', function () { vw.postMessage('home'); });
   var cur = document.querySelector('a.file.current');
   if (cur) cur.scrollIntoView({ block: 'center' });
+
+  // "Open with default app" buttons (binary/unknown files) -> host opens externally.
+  document.querySelectorAll('button.open-external').forEach(function (b) {
+    if (vw) b.addEventListener('click', function () { vw.postMessage('open:' + b.dataset.path); });
+  });
 })();

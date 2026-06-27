@@ -110,6 +110,40 @@ html, body { margin: 0; padding: 0; background: var(--canvas); }
 .fm-subkey { color: var(--muted); min-width: 90px; }
 .fm-compact { font-family: ui-monospace, Consolas, monospace; font-size: 85%; background: var(--code-bg); padding: .1em .4em; border-radius: 6px; }
 
+/* Standalone code-file view: line numbers on Shiki output */
+.codefile .shiki { counter-reset: ln; padding: 12px 0; }
+.codefile .shiki code { display: block; }
+.codefile .shiki .line {
+  counter-increment: ln;
+  padding: 0 16px 0 3.5em;
+  position: relative;
+}
+.codefile .shiki .line::before {
+  content: counter(ln);
+  position: absolute; left: 0; width: 2.8em;
+  text-align: right; color: var(--muted); opacity: .6;
+}
+/* Plain (un-highlighted) code-file fallback also gets a usable look */
+.codefile pre { margin: 0; }
+
+/* Image view */
+.imageview { text-align: center; padding: 16px 0; }
+.imageview img { max-width: 100%; height: auto; }
+
+/* Unknown/binary file card */
+.filecard {
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--canvas-subtle); padding: 24px; text-align: center;
+  max-width: 420px; margin: 40px auto;
+}
+.filecard .filename { font-size: 1.2em; font-weight: 600; word-break: break-all; }
+.filecard .fileinfo { color: var(--muted); margin: 6px 0 16px; }
+.filecard .open-external {
+  cursor: pointer; border: 1px solid var(--border); background: var(--canvas);
+  color: var(--link); border-radius: 6px; padding: 6px 14px; font-size: 14px;
+}
+.filecard .open-external:hover { background: var(--code-bg); }
+
 .markdown-body kbd {
   display: inline-block; padding: 3px 5px; font-size: 11px; line-height: 10px;
   color: var(--fg); vertical-align: middle; background: var(--canvas-subtle);

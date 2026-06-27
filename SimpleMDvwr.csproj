@@ -10,7 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="web\**\*" />
+    <!-- Small assets inlined into rendered pages -->
+    <EmbeddedResource Include="web\**\*" Exclude="web\lib\**" />
+    <!-- Big vendored JS libs (Shiki, later mermaid/KaTeX) served via the appassets host -->
+    <Content Include="web\lib\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

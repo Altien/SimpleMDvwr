@@ -1,0 +1,91 @@
+using System.IO;
+using System.Net;
+
+namespace SimpleMDvwr;
+
+// Picks a renderer by extension and builds the content-pane HTML.
+// NeedsShiki signals the host to lazy-load the Shiki bundle for this page.
+internal static class ContentBuilder
+{
+    public record Result(string Html, bool NeedsShiki);
+
+    private static readonly StringComparison OIC = StringComparison.OrdinalIgnoreCase;
+
+    private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase)
+        { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg" };
+
+    // Extension -> Shiki language id. Anything text-like not listed falls back to "text".
+    private static readonly Dictionary<string, string> LangByExt = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".cs"] = "csharp", [".js"] = "javascript", [".mjs"] = "javascript", [".cjs"] = "javascript",
+        [".ts"] = "typescript", [".jsx"] = "jsx", [".tsx"] = "tsx", [".json"] = "json",
+        [".py"] = "python", [".html"] = "html", [".htm"] = "html", [".css"] = "css", [".scss"] = "scss",
+        [".sh"] = "bash", [".bash"] = "bash", [".zsh"] = "bash", [".ps1"] = "powershell", [".psm1"] = "powershell",
+        [".yml"] = "yaml", [".yaml"] = "yaml", [".xml"] = "xml", [".csproj"] = "xml", [".props"] = "xml",
+        [".targets"] = "xml", [".sql"] = "sql", [".go"] = "go", [".rs"] = "rust", [".java"] = "java",
+        [".c"] = "c", [".h"] = "c", [".cpp"] = "cpp", [".cc"] = "cpp", [".hpp"] = "cpp",
+        [".rb"] = "ruby", [".php"] = "php", [".toml"] = "toml", [".diff"] = "diff", [".patch"] = "diff",
+        [".ini"] = "ini", [".cfg"] = "ini", [".kt"] = "kotlin", [".kts"] = "kotlin", [".swift"] = "swift",
+    };
+
+    // Plain-text extensions we render as a "text" code block (no language).
+    private static readonly HashSet<string> TextExts = new(StringComparer.OrdinalIgnoreCase)
+        { ".txt", ".log", ".csv", ".tsv", ".env", ".gitignore", ".editorconfig", ".markdown_old" };
+
+    public static bool IsMarkdown(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return ext.Equals(".md", OIC) || ext.Equals(".markdown", OIC);
+    }
+
+    public static Result Build(string path)
+    {
+        if (IsMarkdown(path))
+        {
+            var md = File.ReadAllText(path);
+            var html = Renderer.MarkdownToContent(md);
+            return new Result(html, html.Contains("<pre", OIC)); // fenced code present?
+        }
+
+        var ext = Path.GetExtension(path);
+        var name = Path.GetFileName(path);
+
+        if (ImageExts.Contains(ext))
+        {
+            var src = Uri.EscapeDataString(name); // resolved via the doc.local <base>
+            return new Result(
+                $"<div class=\"imageview\"><img src=\"{src}\" alt=\"{WebUtility.HtmlEncode(name)}\"></div>",
+                false);
+        }
+
+        if (LangByExt.TryGetValue(ext, out var lang) || TextExts.Contains(ext))
+        {
+            lang ??= "text";
+            var code = WebUtility.HtmlEncode(File.ReadAllText(path));
+            return new Result(
+                $"<div class=\"codefile\"><pre><code class=\"language-{lang}\">{code}</code></pre></div>",
+                true);
+        }
+
+        // Unknown / binary: metadata + open-with button (handled by chrome.js -> host).
+        long size = 0;
+        try { size = new FileInfo(path).Length; } catch { }
+        return new Result(
+            $"""
+             <div class="filecard">
+               <div class="filename">{WebUtility.HtmlEncode(name)}</div>
+               <div class="fileinfo">{(string.IsNullOrEmpty(ext) ? "file" : WebUtility.HtmlEncode(ext))} · {FormatSize(size)}</div>
+               <button class="open-external" data-path="{WebUtility.HtmlEncode(path)}">Open with default app</button>
+             </div>
+             """,
+            false);
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        string[] u = { "B", "KB", "MB", "GB" };
+        double n = bytes; int i = 0;
+        while (n >= 1024 && i < u.Length - 1) { n /= 1024; i++; }
+        return $"{n:0.#} {u[i]}";
+    }
+}

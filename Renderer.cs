@@ -44,13 +44,17 @@ internal static class Renderer
     }
 
     // Two-pane app page. homeTooltip null => Home button hidden.
+    // libScripts: extra <script src> URLs (e.g. the Shiki bundle), injected only when needed.
     public static string Page(string sidebarHtml, string contentHtml, string baseHref,
-        string rootName, string? homeTooltip)
+        string rootName, string? homeTooltip, IEnumerable<string>? libScripts = null)
     {
         var safeBase = WebUtility.HtmlEncode(baseHref);
         var homeBtn = homeTooltip is null
             ? ""
             : $"<button id=\"homeBtn\" title=\"{WebUtility.HtmlEncode(homeTooltip)}\">⌂</button>";
+        var libs = libScripts is null
+            ? ""
+            : string.Concat(libScripts.Select(u => $"<script src=\"{WebUtility.HtmlEncode(u)}\"></script>"));
         return $$"""
             <!doctype html>
             <html lang="en">
@@ -67,6 +71,7 @@ internal static class Renderer
             </nav>
             <main id="content"><article class="markdown-body">{{contentHtml}}</article></main>
             <script>{{ChromeJs}}</script>
+            {{libs}}
             </body>
             </html>
             """;

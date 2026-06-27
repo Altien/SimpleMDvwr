@@ -1,0 +1,13 @@
+{
+  "name": "simplemdvwr-assets",
+  "private": true,
+  "description": "Build step that bundles Shiki (and later mermaid/KaTeX) into web/lib for offline use. Not shipped.",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild shiki-entry.mjs --bundle --format=iife --minify --outfile=../web/lib/shiki.js"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.1",
+    "shiki": "^4.3.0"
+  }
+}
