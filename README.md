@@ -24,6 +24,18 @@ See [`docs/spec/spec.md`](docs/spec/spec.md) for the full design.
 - Windows 11 (WebView2 runtime is preinstalled).
 - [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download) to run; .NET 10 SDK to build.
 
+## Install
+
+Per-user, no admin required:
+
+```sh
+powershell -ExecutionPolicy Bypass -File installer\install.ps1
+```
+
+Copies to `%LOCALAPPDATA%\Programs\SimpleMDvwr`, adds a Start Menu shortcut and a
+Programs & Features entry, and registers for `.md`/`.markdown`. Uninstall via
+Settings > Apps, or `installer\install.ps1 -Uninstall`.
+
 ## Build & run
 
 ```sh
