@@ -40,12 +40,12 @@ internal static class Renderer
         Frontmatter.CardHtml(markdown) + MarkdownToBody(markdown);
 
     // Standalone single-pane document (no sidebar).
-    public static string RenderMarkdown(string markdown, string baseHref)
+    public static string RenderMarkdown(string markdown, string baseHref, string theme = "light")
     {
         var safeBase = WebUtility.HtmlEncode(baseHref);
         return $$"""
             <!doctype html>
-            <html lang="en">
+            <html lang="en" data-theme="{{theme}}">
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -65,12 +65,20 @@ internal static class Renderer
     // libScripts / libStyles: extra <script>/<link> URLs (Shiki, mermaid, KaTeX), injected only when needed.
     public static string Page(string sidebarHtml, string contentHtml, string baseHref,
         string rootName, string? homeTooltip,
-        IEnumerable<string>? libScripts = null, IEnumerable<string>? libStyles = null)
+        IEnumerable<string>? libScripts = null, IEnumerable<string>? libStyles = null,
+        string theme = "light", string themeMode = "auto")
     {
         var safeBase = WebUtility.HtmlEncode(baseHref);
         var homeBtn = homeTooltip is null
             ? ""
             : $"<button id=\"homeBtn\" title=\"{WebUtility.HtmlEncode(homeTooltip)}\">⌂</button>";
+        var (themeIcon, themeTip) = themeMode switch
+        {
+            "light" => ("☀", "Theme: Light — click for Dark"),       // ☀
+            "dark" => ("☾", "Theme: Dark — click for Auto"),         // ☾
+            _ => ("◑", "Theme: Auto (follow OS) — click for Light"), // ◑
+        };
+        var themeBtn = $"<button id=\"themeBtn\" title=\"{WebUtility.HtmlEncode(themeTip)}\">{themeIcon}</button>";
         var libs = libScripts is null
             ? ""
             : string.Concat(libScripts.Select(u => $"<script src=\"{WebUtility.HtmlEncode(u)}\"></script>"));
@@ -79,7 +87,7 @@ internal static class Renderer
             : string.Concat(libStyles.Select(u => $"<link rel=\"stylesheet\" href=\"{WebUtility.HtmlEncode(u)}\">"));
         return $$"""
             <!doctype html>
-            <html lang="en">
+            <html lang="en" data-theme="{{theme}}">
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -89,7 +97,7 @@ internal static class Renderer
             </head>
             <body class="app">
             <nav id="sidebar">
-            <div id="sidebar-header"><span class="folder-name">{{WebUtility.HtmlEncode(rootName)}}</span>{{homeBtn}}</div>
+            <div id="sidebar-header"><span class="folder-name">{{WebUtility.HtmlEncode(rootName)}}</span><span class="hdr-btns">{{themeBtn}}{{homeBtn}}</span></div>
             <div id="sidebar-tree">{{sidebarHtml}}</div>
             </nav>
             <main id="content"><article class="markdown-body">{{contentHtml}}</article></main>

@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly FileSystemWatcher _watcher = new();
     private readonly DispatcherTimer _reloadTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private string? _pendingScroll;
+    private readonly Settings _settings = Settings.Load();
 
     public MainWindow(string? filePath)
     {
@@ -115,7 +116,7 @@ public partial class MainWindow : Window
         var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;
         var (scripts, styles) = ContentBuilder.AssetUrls(content);
         var html = Renderer.Page(tree, content.Html, $"https://{DocHost}/",
-            Path.GetFileName(_rootDir!), tooltip, scripts, styles);
+            Path.GetFileName(_rootDir!), tooltip, scripts, styles, _settings.Resolve(), _settings.Theme);
         Web.CoreWebView2.NavigateToString(html);
     }
 
@@ -165,13 +166,19 @@ public partial class MainWindow : Window
         {
             OpenExternally(msg["open:".Length..]);
         }
+        else if (msg == "theme:toggle")
+        {
+            _settings.Theme = _settings.CycleNext();
+            _settings.Save();
+            if (_currentFile is not null) RenderCurrent(); else ShowPlaceholder();
+        }
     }
 
     private void ShowPlaceholder()
     {
         var html = Renderer.RenderMarkdown(
             "# SimpleMDvwr\n\nOpen a `.md` file to view it — double-click one, or drag it onto this window.",
-            "about:blank");
+            "about:blank", _settings.Resolve());
         Web.CoreWebView2.NavigateToString(html);
     }
 

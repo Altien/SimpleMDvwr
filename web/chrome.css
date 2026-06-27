@@ -26,12 +26,13 @@ body.app {
   font-weight: 600;
 }
 #sidebar-header .folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#homeBtn {
+.hdr-btns { flex: none; display: flex; gap: 6px; }
+#homeBtn, #themeBtn {
   flex: none; cursor: pointer;
   border: 1px solid var(--border); background: var(--canvas);
   border-radius: 6px; padding: 2px 8px; font-size: 14px; line-height: 1.2; color: var(--fg);
 }
-#homeBtn:hover { background: var(--code-bg); }
+#homeBtn:hover, #themeBtn:hover { background: var(--code-bg); }
 #sidebar-tree { padding: 8px 6px; }
 
 details > summary { cursor: pointer; list-style: none; padding: 2px 4px; border-radius: 6px; }
