@@ -15,15 +15,22 @@ internal static class Tree
     private static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase)
         { ".git", "bin", "obj", "node_modules", ".vs", ".idea" };
 
+    // Cap total nodes so a huge corpus can't produce a multi-MB sidebar (which also bogs the DOM).
+    private const int MaxNodes = 8000;
+
     public static string Build(string rootDir, string currentFile)
     {
         var sb = new StringBuilder();
-        RenderDir(sb, rootDir, rootDir, Path.GetFullPath(currentFile));
+        var budget = MaxNodes;
+        RenderDir(sb, rootDir, rootDir, Path.GetFullPath(currentFile), ref budget);
+        if (budget <= 0)
+            sb.Append("<div class=\"tree-truncated\">… too many files to list — open a subfolder directly</div>");
         return sb.ToString();
     }
 
-    private static void RenderDir(StringBuilder sb, string dir, string root, string current)
+    private static void RenderDir(StringBuilder sb, string dir, string root, string current, ref int budget)
     {
+        if (budget <= 0) return;
         string[] dirs, files;
         try
         {
@@ -36,11 +43,12 @@ internal static class Tree
                      .Where(d => !Skip.Contains(Path.GetFileName(d)) && !Path.GetFileName(d).StartsWith('.'))
                      .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
+            if (budget-- <= 0) return;
             var name = WebUtility.HtmlEncode(Path.GetFileName(d));
             var open = current.StartsWith(d + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                 ? " open" : "";
             sb.Append($"<details{open}><summary class=\"dir\">{name}</summary><div class=\"children\">");
-            RenderDir(sb, d, root, current);
+            RenderDir(sb, d, root, current, ref budget);
             sb.Append("</div></details>");
         }
 
@@ -48,6 +56,7 @@ internal static class Tree
                      .Where(f => !Path.GetFileName(f).StartsWith('.'))
                      .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
+            if (budget-- <= 0) return;
             var name = WebUtility.HtmlEncode(Path.GetFileName(f));
             var rel = Path.GetRelativePath(root, f).Replace('\\', '/');
             var href = "https://tree.local/" + string.Join('/', rel.Split('/').Select(Uri.EscapeDataString));

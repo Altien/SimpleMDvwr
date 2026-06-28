@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     private const string DocHost = "doc.local";       // current file's folder (relative links/images)
     private const string TreeHost = "tree.local";      // sidebar root (file links)
     private const string AppHost = "appassets.local";  // bundled JS libs (Shiki, mermaid, KaTeX)
+    private const string PageHost = "page.local";      // the generated shell page (served from a file)
     private static readonly StringComparison OIC = StringComparison.OrdinalIgnoreCase;
 
     private readonly string? _initialFile;
@@ -74,6 +76,14 @@ public partial class MainWindow : Window
         Web.CoreWebView2.SetVirtualHostNameToFolderMapping(
             AppHost, Path.Combine(AppContext.BaseDirectory, "web", "lib"),
             CoreWebView2HostResourceAccessKind.Allow);
+
+        // Serve the generated shell page from a file (NavigateToString caps at 2 MB; big
+        // trees blow past that and crash the renderer with no managed exception).
+        _pageDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimpleMDvwr", "page");
+        Directory.CreateDirectory(_pageDir);
+        Web.CoreWebView2.SetVirtualHostNameToFolderMapping(
+            PageHost, _pageDir, CoreWebView2HostResourceAccessKind.Allow);
 
         Web.CoreWebView2.NavigationStarting += OnNavigationStarting;
         Web.CoreWebView2.WebMessageReceived += OnWebMessage;
@@ -156,23 +166,59 @@ public partial class MainWindow : Window
 
     private void RenderCurrent()
     {
-        var content = ContentBuilder.Build(_currentFile!);
-        var tree = Tree.Build(_rootDir!, _currentFile!);
-        var showHome = _projectRoot is not null && !PathEqual(_projectRoot, _rootDir!);
-        var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;
-        var (scripts, styles) = ContentBuilder.AssetUrls(content);
-        var commentsJson = JsonSerializer.Serialize(_comments, Comments.Json);
-        var html = Renderer.Page(tree, content.Html, $"https://{DocHost}/",
-            Path.GetFileName(_rootDir!), tooltip, scripts, styles, _settings.Resolve(), _settings.Theme, commentsJson);
-        Web.CoreWebView2.NavigateToString(html);
+        try
+        {
+            var content = ContentBuilder.Build(_currentFile!);
+            var tree = Tree.Build(_rootDir!, _currentFile!);
+            var showHome = _projectRoot is not null && !PathEqual(_projectRoot, _rootDir!);
+            var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;
+            var (scripts, styles) = ContentBuilder.AssetUrls(content);
+            var commentsJson = JsonSerializer.Serialize(_comments, Comments.Json);
+            var html = Renderer.Page(tree, content.Html, $"https://{DocHost}/",
+                Path.GetFileName(_rootDir!), tooltip, scripts, styles, _settings.Resolve(), _settings.Theme, commentsJson);
+            LoadHtml(html);
+        }
+        catch (IOException) { throw; }   // let ReloadCurrentAsync retry while the file is mid-write
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Render failed for {0}", _currentFile);
+            ShowErrorPage(_currentFile, ex);
+        }
+    }
+
+    // Load generated HTML by writing it to the page-host folder and navigating to it.
+    // Avoids NavigateToString's 2 MB limit; the ?n cache-buster forces a fresh load.
+    private string? _pageDir;
+    private int _pageSeq;
+    private void LoadHtml(string html)
+    {
+        if (_pageDir is null) { Web.CoreWebView2.NavigateToString(html); return; }  // pre-init
+        File.WriteAllText(Path.Combine(_pageDir, "page.html"), html);
+        Web.CoreWebView2.Navigate($"https://{PageHost}/page.html?n={++_pageSeq}");
+    }
+
+    private void ShowErrorPage(string? file, Exception ex)
+    {
+        var name = WebUtility.HtmlEncode(file ?? "this document");
+        var msg = WebUtility.HtmlEncode(ex.Message);
+        var html =
+            "<!doctype html><meta charset=\"utf-8\"><body style=\"font-family:Segoe UI,system-ui;padding:28px;color:#222\">" +
+            "<h2>Couldn't display this file</h2>" +
+            $"<p style=\"color:#555\">{name}</p>" +
+            $"<pre style=\"white-space:pre-wrap;background:#fbeaea;border:1px solid #e0b4b4;padding:10px;border-radius:6px;color:#a00\">{msg}</pre>" +
+            "<p style=\"color:#777;font-size:13px\">Details were written to %LOCALAPPDATA%\\SimpleMDvwr\\logs\\app.log</p></body>";
+        try { LoadHtml(html); } catch (Exception ex2) { Log.Error(ex2, "Failed to show error page"); }
     }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
         var uri = e.Uri;
         if (string.IsNullOrEmpty(uri) || uri.StartsWith("about:") || uri.StartsWith("data:"))
-            return; // our own NavigateToString content load
+            return; // our own content load
         if (!Uri.TryCreate(uri, UriKind.Absolute, out var u))
+            return;
+        // Our own shell page and bundled assets — let them load.
+        if (u.Host.Equals(PageHost, OIC) || u.Host.Equals(AppHost, OIC))
             return;
 
         // Local click into one of our virtual hosts (sidebar or in-doc link).
@@ -314,7 +360,7 @@ public partial class MainWindow : Window
         var html = Renderer.RenderMarkdown(
             "# SimpleMDvwr\n\nOpen a `.md` file to view it — double-click one, or drag it onto this window.",
             "about:blank", _settings.Resolve());
-        Web.CoreWebView2.NavigateToString(html);
+        LoadHtml(html);
     }
 
     private void MapHost(string host, string dir)

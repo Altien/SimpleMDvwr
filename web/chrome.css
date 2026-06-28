@@ -34,6 +34,7 @@ body.app {
 }
 #homeBtn:hover, #themeBtn:hover { background: var(--code-bg); }
 #sidebar-tree { padding: 8px 6px; }
+.tree-truncated { padding: 8px; color: var(--muted); font-style: italic; font-size: 12px; }
 
 details > summary { cursor: pointer; list-style: none; padding: 2px 4px; border-radius: 6px; }
 details > summary::-webkit-details-marker { display: none; }
