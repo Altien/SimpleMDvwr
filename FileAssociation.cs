@@ -48,8 +48,15 @@ internal static class FileAssociation
     {
         try
         {
-            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\.md\UserChoice");
-            return (k?.GetValue("ProgId") as string) == ProgId;
+            // The default handler lives under Explorer\FileExts, not Software\Classes.
+            // Classic scheme: UserChoice has a "ProgId" value. Newer Win11 builds use
+            // UserChoiceLatest with a "ProgId" subkey holding a "ProgId" value.
+            const string baseKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.md";
+            using (var uc = Registry.CurrentUser.OpenSubKey($@"{baseKey}\UserChoice"))
+                if (uc?.GetValue("ProgId") as string == ProgId) return true;
+            using (var ucl = Registry.CurrentUser.OpenSubKey($@"{baseKey}\UserChoiceLatest\ProgId"))
+                if (ucl?.GetValue("ProgId") as string == ProgId) return true;
+            return false;
         }
         catch { return false; }
     }
