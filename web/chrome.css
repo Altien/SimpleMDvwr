@@ -63,7 +63,10 @@ a.file.current, a.file.current:hover { background: var(--accent-emphasis); color
   user-select: none;
 }
 .comment-icon:hover { background: var(--code-bg); }
-.comment-icon.orphan { opacity: 0.5; }
+.comment-icon.missing {
+  background: #d11; border-color: #a00; color: #fff;
+}
+.comment-icon.missing:hover { background: #f33; }
 
 #cmt-menu {
   position: fixed; z-index: 10; min-width: 160px;

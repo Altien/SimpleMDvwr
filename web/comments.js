@@ -50,10 +50,22 @@
     r.setEnd(e.node, e.offset + 1);           // needle is trimmed -> last char is non-space
     return r;
   }
-  // Prefer the block at the saved line, else search the whole article.
+  // Locate the comment by text, degrading through increasingly fuzzy matches as the
+  // document is edited. Line number is only a fallback label, never the anchor — so
+  // edits that shift lines don't break highlighting. null => can't be placed (MISSING).
   function anchor(c) {
-    var block = article.querySelector('[data-line="' + c.line + '"]');
-    return (block && findRange(block, c.text)) || findRange(article, c.text);
+    var r = findRange(article, c.text);          // 1. exact (whitespace-tolerant)
+    if (r) return r;
+    var words = (c.text || '').replace(/\s+/g, ' ').trim().split(' ');
+    for (var n = words.length - 1; n >= 2; n--) {       // 2. shrink from the end
+      r = findRange(article, words.slice(0, n).join(' '));
+      if (r) return r;
+    }
+    for (var m = words.length - 1; m >= 2; m--) {       // 3. shrink from the start
+      r = findRange(article, words.slice(words.length - m).join(' '));
+      if (r) return r;
+    }
+    return null;
   }
   function nearestLine(node, fallback) {
     var el = node.nodeType === 1 ? node : node.parentElement;
@@ -75,7 +87,7 @@
     var crect = content.getBoundingClientRect();
     var dirty = false;
     comments.forEach(function (c) {
-      var r = anchor(c), top = 0;
+      var r = anchor(c), top = 0, missing = !r;
       if (r) {
         var ln = nearestLine(r.startContainer, c.line);
         if (ln !== c.line) { c.line = ln; dirty = true; }
@@ -83,11 +95,13 @@
         top = r.getBoundingClientRect().top - crect.top + content.scrollTop;
       }
       var icon = document.createElement('div');
-      icon.className = 'comment-icon' + (r ? '' : ' orphan');
+      icon.className = 'comment-icon' + (missing ? ' missing' : '');
       icon.style.top = top + 'px';
-      icon.title = c.body;
+      icon.title = missing
+        ? 'MISSING — was line ' + c.line + ': “' + c.text + '”\n\n' + c.body
+        : c.body;
       icon.dataset.id = c.id;
-      icon.textContent = '💬'; // 💬
+      icon.textContent = missing ? '⚠' : '💬'; // ⚠ / 💬
       gutter.appendChild(icon);
     });
     if (hasHL) CSS.highlights.set('mdcomment', hl);
