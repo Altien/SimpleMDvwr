@@ -284,6 +284,18 @@ public partial class MainWindow : Window
         }
         else if (msg == "dictate:start") { _ = StartDictationAsync(); }
         else if (msg == "dictate:stop") { _ = StopDictationAsync(); }
+        else if (msg.StartsWith("tree:expand:", OIC) && _rootDir is not null)
+        {
+            var rel = msg["tree:expand:".Length..];
+            var relPath = string.Join(Path.DirectorySeparatorChar.ToString(),
+                rel.Split('/').Select(Uri.UnescapeDataString));
+            var dir = Path.GetFullPath(Path.Combine(_rootDir, relPath));
+            if (IsUnder(dir, _rootDir) && Directory.Exists(dir))
+            {
+                var childrenHtml = Tree.RenderChildren(dir, _rootDir, _currentFile ?? "");
+                _ = RunScriptAsync($"window.__treeChildren({JsonSerializer.Serialize(rel)},{JsonSerializer.Serialize(childrenHtml)})");
+            }
+        }
     }
 
     private static void SetClipboard(string text)
