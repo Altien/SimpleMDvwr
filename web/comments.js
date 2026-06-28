@@ -170,9 +170,31 @@
     return html || '<p class="cmt-empty">(empty)</p>';
   }
 
+  // ---- dictation (host runs Windows speech; we just collect text) -------------
+  // Vintage 1940s ribbon/broadcast mic, monochrome (inherits button colour).
+  var MIC_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">'
+    + '<rect x="7" y="1.5" width="10" height="14.5" rx="5"/>'
+    + '<line x1="9.2" y1="6" x2="14.8" y2="6"/><line x1="9.2" y1="9" x2="14.8" y2="9"/><line x1="9.2" y1="12" x2="14.8" y2="12"/>'
+    + '<line x1="12" y1="16" x2="12" y2="19"/><ellipse cx="12" cy="20.3" rx="4" ry="1.3"/></svg>';
+  var activeTa = null, micBtn = null, micOn = false;
+  function stopDictation() { if (micOn) { micOn = false; vw.postMessage('dictate:stop'); } }
+  window.__dictation = function (t) {           // called by host with recognized text
+    if (!activeTa) return;
+    var sep = activeTa.value && !/\s$/.test(activeTa.value) ? ' ' : '';
+    activeTa.value += sep + t;
+  };
+  window.__dictationOff = function () { micOn = false; if (micBtn) micBtn.classList.remove('on'); };
+  window.__dictationError = function (m) {
+    micOn = false;
+    if (micBtn) { micBtn.classList.remove('on'); micBtn.classList.add('err'); micBtn.title = 'Dictation unavailable: ' + m; }
+  };
+
   // ---- popup (retro Mac window): view / edit a note --------------------------
   var popEl = null, popId = null, popEditing = false, hideTimer = null;
-  function closePopup() { if (popEl) popEl.remove(); popEl = null; popId = null; popEditing = false; setPending(null); }
+  function closePopup() {
+    stopDictation(); activeTa = null; micBtn = null;
+    if (popEl) popEl.remove(); popEl = null; popId = null; popEditing = false; setPending(null);
+  }
   function scheduleHide() { if (popEditing) return; clearTimeout(hideTimer); hideTimer = setTimeout(closePopup, 300); }
 
   // opts: {edit, isNew, range}
@@ -197,6 +219,7 @@
     }
     function view() {
       popEditing = false;
+      stopDictation(); activeTa = null; micBtn = null;
       setPending(null);
       body.innerHTML = '<div class="cmt-md">' + mdMini(c.body) + '</div>' +
         '<div class="cmt-actions"><button class="cmt-edit">Edit</button></div>';
@@ -211,10 +234,21 @@
       ta.className = 'cmt-ta';
       ta.value = c.body || '';
       ta.placeholder = 'Comment…  **bold**  *bold*  _italic_  `code`\n- bullet\n---';
+      activeTa = ta;
       var row = document.createElement('div'); row.className = 'cmt-actions';
+      micBtn = document.createElement('button'); micBtn.type = 'button'; micBtn.className = 'cmt-mic';
+      micBtn.title = 'Dictate (speak your comment)'; micBtn.innerHTML = MIC_SVG;
+      micOn = false;
+      micBtn.addEventListener('click', function () {
+        micOn = !micOn;
+        micBtn.classList.toggle('on', micOn);
+        micBtn.classList.remove('err');
+        vw.postMessage(micOn ? 'dictate:start' : 'dictate:stop');
+        ta.focus();
+      });
       var save = document.createElement('button'); save.className = 'cmt-save'; save.textContent = 'Save';
       var cancel = document.createElement('button'); cancel.textContent = 'Cancel';
-      row.appendChild(cancel); row.appendChild(save);
+      row.appendChild(micBtn); row.appendChild(cancel); row.appendChild(save);
       body.appendChild(ta); body.appendChild(row);
       place(); ta.focus();
       ta.addEventListener('keydown', function (e) {

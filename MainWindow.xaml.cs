@@ -214,11 +214,62 @@ public partial class MainWindow : Window
             var ids = msg["copyall:".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
             SetClipboard(Comments.Format(_currentFile, _comments.Where(c => ids.Contains(c.Id)).ToList()));
         }
+        else if (msg == "dictate:start") { _ = StartDictationAsync(); }
+        else if (msg == "dictate:stop") { _ = StopDictationAsync(); }
     }
 
     private static void SetClipboard(string text)
     {
         try { Clipboard.SetText(text); } catch { /* clipboard busy/locked */ }
+    }
+
+    // ---- voice dictation: Windows on-device speech -> comment textarea ----------
+    private Windows.Media.SpeechRecognition.SpeechRecognizer? _speech;
+
+    private async Task StartDictationAsync()
+    {
+        if (_speech is not null) return;
+        try
+        {
+            var sr = new Windows.Media.SpeechRecognition.SpeechRecognizer();
+            await sr.CompileConstraintsAsync();   // no constraints = free-form dictation (on-device)
+            sr.ContinuousRecognitionSession.ResultGenerated += (_, e) =>
+            {
+                var t = e.Result.Text;
+                if (!string.IsNullOrWhiteSpace(t)) Dispatcher.BeginInvoke(() => PushToWeb("window.__dictation", t));
+            };
+            sr.ContinuousRecognitionSession.Completed += (_, _) =>
+                Dispatcher.BeginInvoke(() => _ = StopDictationAsync());
+            _speech = sr;
+            await sr.ContinuousRecognitionSession.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            _speech = null;
+            PushToWeb("window.__dictationError", ex.Message);
+        }
+    }
+
+    private async Task StopDictationAsync()
+    {
+        var sr = _speech;
+        _speech = null;
+        if (sr is null) return;
+        try { await sr.ContinuousRecognitionSession.StopAsync(); } catch { /* already stopped */ }
+        try { sr.Dispose(); } catch { }
+        await RunScriptAsync("window.__dictationOff && window.__dictationOff()");
+    }
+
+    // Call a JS hook (if present) with one string argument, JSON-escaped.
+    private void PushToWeb(string fn, string arg)
+    {
+        var js = $"{fn} && {fn}({JsonSerializer.Serialize(arg)})";
+        _ = RunScriptAsync(js);
+    }
+
+    private async Task RunScriptAsync(string js)
+    {
+        try { await Web.CoreWebView2.ExecuteScriptAsync(js); } catch { /* page navigating */ }
     }
 
     private void ShowPlaceholder()
