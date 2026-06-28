@@ -255,8 +255,16 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _speech = null;
-            Log.Warn(ex, "Dictation start failed");
-            PushToWeb("window.__dictationError", ex.Message);
+            Log.Warn(ex, "Dictation start failed (HResult=0x{0:X8})", ex.HResult);
+            // SPERR_PRIVACY_POLICY: user hasn't accepted speech privacy. Jump them to the setting.
+            if (ex.HResult == unchecked((int)0x80045509) || ex.Message.Contains("privacy", OIC))
+            {
+                Log.Info("Opening Speech privacy settings");
+                OpenExternally("ms-settings:privacy-speech");
+                PushToWeb("window.__dictationError", "Turn on Settings ▸ Privacy ▸ Speech ▸ Online speech recognition, then try again.");
+            }
+            else
+                PushToWeb("window.__dictationError", ex.Message);
         }
     }
 
