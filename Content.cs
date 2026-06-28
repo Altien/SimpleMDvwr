@@ -38,12 +38,14 @@ internal static class ContentBuilder
     // Extension -> Shiki language id. Anything text-like not listed falls back to "text".
     private static readonly Dictionary<string, string> LangByExt = new(StringComparer.OrdinalIgnoreCase)
     {
-        [".cs"] = "csharp", [".js"] = "javascript", [".mjs"] = "javascript", [".cjs"] = "javascript",
+        [".cs"] = "csharp", [".fs"] = "fsharp", [".fsx"] = "fsharp", [".fsi"] = "fsharp",
+        [".js"] = "javascript", [".mjs"] = "javascript", [".cjs"] = "javascript",
         [".ts"] = "typescript", [".jsx"] = "jsx", [".tsx"] = "tsx", [".json"] = "json",
         [".py"] = "python", [".html"] = "html", [".htm"] = "html", [".css"] = "css", [".scss"] = "scss",
         [".sh"] = "bash", [".bash"] = "bash", [".zsh"] = "bash", [".ps1"] = "powershell", [".psm1"] = "powershell",
         [".yml"] = "yaml", [".yaml"] = "yaml", [".xml"] = "xml", [".csproj"] = "xml", [".props"] = "xml",
-        [".targets"] = "xml", [".sql"] = "sql", [".go"] = "go", [".rs"] = "rust", [".java"] = "java",
+        [".targets"] = "xml", [".fsproj"] = "xml", [".slnx"] = "xml", [".config"] = "xml",
+        [".sql"] = "sql", [".go"] = "go", [".rs"] = "rust", [".java"] = "java",
         [".c"] = "c", [".h"] = "c", [".cpp"] = "cpp", [".cc"] = "cpp", [".hpp"] = "cpp",
         [".rb"] = "ruby", [".php"] = "php", [".toml"] = "toml", [".diff"] = "diff", [".patch"] = "diff",
         [".ini"] = "ini", [".cfg"] = "ini", [".kt"] = "kotlin", [".kts"] = "kotlin", [".swift"] = "swift",
