@@ -158,6 +158,8 @@
     var html = '', inList = false;
     esc(src || '').split(/\r?\n/).forEach(function (ln) {
       if (/^---+\s*$/.test(ln)) { if (inList) { html += '</ul>'; inList = false; } html += '<hr>'; return; }
+      var head = ln.match(/^(#{1,3})\s+(.*)$/);
+      if (head) { if (inList) { html += '</ul>'; inList = false; } var n = head[1].length; html += '<h' + n + '>' + inline(head[2]) + '</h' + n + '>'; return; }
       var item = ln.match(/^\s*[-*]\s+(.*)$/);
       if (item) { if (!inList) { html += '<ul>'; inList = true; } html += '<li>' + inline(item[1]) + '</li>'; return; }
       if (inList) { html += '</ul>'; inList = false; }
