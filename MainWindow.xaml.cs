@@ -5,11 +5,13 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
+using NLog;
 
 namespace SimpleMDvwr;
 
 public partial class MainWindow : Window
 {
+    private static readonly Logger Log = LogManager.GetCurrentClassLogger();
     private const string DocHost = "doc.local";       // current file's folder (relative links/images)
     private const string TreeHost = "tree.local";      // sidebar root (file links)
     private const string AppHost = "appassets.local";  // bundled JS libs (Shiki, mermaid, KaTeX)
@@ -104,6 +106,7 @@ public partial class MainWindow : Window
         MapHost(TreeHost, _rootDir);
         RenderCurrent();
         Title = $"{Path.GetFileName(path)} — SimpleMDvwr";
+        Log.Info("Loaded {0} ({1} comment(s))", path, _comments.Count);
 
         // Watch the now-current file for external edits.
         _reloadTimer.Stop();
@@ -231,21 +234,28 @@ public partial class MainWindow : Window
         if (_speech is not null) return;
         try
         {
+            Log.Info("Dictation starting");
             var sr = new Windows.Media.SpeechRecognition.SpeechRecognizer();
             await sr.CompileConstraintsAsync();   // no constraints = free-form dictation (on-device)
             sr.ContinuousRecognitionSession.ResultGenerated += (_, e) =>
             {
                 var t = e.Result.Text;
+                Log.Debug("Dictation result: '{0}'", t);
                 if (!string.IsNullOrWhiteSpace(t)) Dispatcher.BeginInvoke(() => PushToWeb("window.__dictation", t));
             };
-            sr.ContinuousRecognitionSession.Completed += (_, _) =>
+            sr.ContinuousRecognitionSession.Completed += (s, e) =>
+            {
+                Log.Info("Dictation session completed: {0}", e.Status);
                 Dispatcher.BeginInvoke(() => _ = StopDictationAsync());
+            };
             _speech = sr;
             await sr.ContinuousRecognitionSession.StartAsync();
+            Log.Info("Dictation listening");
         }
         catch (Exception ex)
         {
             _speech = null;
+            Log.Warn(ex, "Dictation start failed");
             PushToWeb("window.__dictationError", ex.Message);
         }
     }

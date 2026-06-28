@@ -1,13 +1,20 @@
 using System.IO;
 using System.Windows;
+using NLog;
 
 namespace SimpleMDvwr;
 
 public partial class App : Application
 {
+    private static readonly Logger Log = LogManager.GetCurrentClassLogger();
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Logging.Init();
+        Log.Info("Startup args=[{0}]", string.Join(' ', e.Args));
+        DispatcherUnhandledException += (_, ex) => { Log.Fatal(ex.Exception, "Unhandled UI exception"); LogManager.Flush(); };
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Fatal(ex.ExceptionObject as Exception, "Unhandled exception"); LogManager.Flush(); };
 
         // File-association management (no window).
         switch (e.Args.FirstOrDefault())
