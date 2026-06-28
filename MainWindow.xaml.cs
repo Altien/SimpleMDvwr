@@ -56,10 +56,12 @@ public partial class MainWindow : Window
         _treeWatcher.Renamed += (_, _) => Dispatcher.BeginInvoke(() => { _reloadTimer.Stop(); _reloadTimer.Start(); });
     }
 
+    private string? _watchedRoot;
     private void WatchTree()
     {
-        if (_rootDir is null) return;
-        try { _treeWatcher.Path = _rootDir; _treeWatcher.EnableRaisingEvents = true; }
+        // Arming a recursive watch on a big tree isn't free — only redo it when the root changes.
+        if (_rootDir is null || PathEqual(_rootDir, _watchedRoot ?? "")) return;
+        try { _treeWatcher.Path = _rootDir; _treeWatcher.EnableRaisingEvents = true; _watchedRoot = _rootDir; }
         catch (Exception ex) { Log.Warn(ex, "Tree watch failed for {0}", _rootDir); }
     }
 
@@ -131,10 +133,12 @@ public partial class MainWindow : Window
 
         MapHost(DocHost, _currentDir);
         MapHost(TreeHost, _rootDir);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         WatchTree();
+        var tWatch = sw.ElapsedMilliseconds;
         RenderCurrent();
         Title = $"{Path.GetFileName(path)} — SimpleMDvwr";
-        Log.Info("Loaded {0} ({1} comment(s))", path, _comments.Count);
+        Log.Info("Loaded {0} ({1} comment(s)) watch={2}ms render={3}ms", path, _comments.Count, tWatch, sw.ElapsedMilliseconds - tWatch);
 
         // Watch the now-current file for external edits.
         _reloadTimer.Stop();
@@ -192,7 +196,13 @@ public partial class MainWindow : Window
     private int _pageSeq;
     private void LoadHtml(string html)
     {
-        if (_pageDir is null) { Web.CoreWebView2.NavigateToString(html); return; }  // pre-init
+        // Fast path: NavigateToString loads from memory (snappy). It caps at ~2 MB, so only
+        // large pages go through the page-host file (slower: disk write + fetch) to avoid the crash.
+        if (html.Length <= 1_500_000 || _pageDir is null)
+        {
+            Web.CoreWebView2.NavigateToString(html);
+            return;
+        }
         File.WriteAllText(Path.Combine(_pageDir, "page.html"), html);
         Web.CoreWebView2.Navigate($"https://{PageHost}/page.html?n={++_pageSeq}");
     }
