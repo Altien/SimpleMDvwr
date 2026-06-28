@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -24,6 +25,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _reloadTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private string? _pendingScroll;
     private readonly Settings _settings = Settings.Load();
+    private List<Comment> _comments = new();
 
     public MainWindow(string? filePath)
     {
@@ -89,6 +91,7 @@ public partial class MainWindow : Window
     {
         path = Path.GetFullPath(path);
         _currentFile = path;
+        _comments = Comments.Load(path);
         _currentDir = Path.GetDirectoryName(path)!;
         _projectRoot = FindProjectRoot(_currentDir);
 
@@ -137,8 +140,9 @@ public partial class MainWindow : Window
         var showHome = _projectRoot is not null && !PathEqual(_projectRoot, _rootDir!);
         var tooltip = showHome ? $"Reset root to project root: {_projectRoot}" : null;
         var (scripts, styles) = ContentBuilder.AssetUrls(content);
+        var commentsJson = JsonSerializer.Serialize(_comments, Comments.Json);
         var html = Renderer.Page(tree, content.Html, $"https://{DocHost}/",
-            Path.GetFileName(_rootDir!), tooltip, scripts, styles, _settings.Resolve(), _settings.Theme);
+            Path.GetFileName(_rootDir!), tooltip, scripts, styles, _settings.Resolve(), _settings.Theme, commentsJson);
         Web.CoreWebView2.NavigateToString(html);
     }
 
@@ -194,6 +198,25 @@ public partial class MainWindow : Window
             _settings.Save();
             if (_currentFile is not null) RenderCurrent(); else ShowPlaceholder();
         }
+        else if (msg.StartsWith("comments:", OIC) && _currentFile is not null)
+        {
+            try { _comments = JsonSerializer.Deserialize<List<Comment>>(msg["comments:".Length..], Comments.Json) ?? new(); }
+            catch { return; }
+            Comments.Save(_currentFile, _comments);
+        }
+        else if (msg.StartsWith("copyone:", OIC) && _currentFile is not null)
+        {
+            SetClipboard(Comments.Format(_currentFile, _comments, msg["copyone:".Length..]));
+        }
+        else if (msg == "copyall" && _currentFile is not null)
+        {
+            SetClipboard(Comments.Format(_currentFile, _comments));
+        }
+    }
+
+    private static void SetClipboard(string text)
+    {
+        try { Clipboard.SetText(text); } catch { /* clipboard busy/locked */ }
     }
 
     private void ShowPlaceholder()

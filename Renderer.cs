@@ -20,6 +20,7 @@ internal static class Renderer
 
     private static readonly string Css = Assets.Text("markdown.css") + "\n" + Assets.Text("chrome.css");
     private static readonly string ChromeJs = Assets.Text("chrome.js");
+    private static readonly string CommentsJs = Assets.Text("comments.js");
 
     private static string Nonce() => Guid.NewGuid().ToString("N");
 
@@ -34,6 +35,10 @@ internal static class Renderer
     public static string MarkdownToBody(string markdown)
     {
         var doc = Markdown.Parse(markdown, Pipeline);
+        // Tag each block with its 1-based source line so the viewer can anchor comments.
+        foreach (var node in doc.Descendants())
+            if (node is Block b && b.Line >= 0)
+                b.GetAttributes().AddPropertyIfNotExist("data-line", (b.Line + 1).ToString());
         using var sw = new StringWriter();
         var renderer = new HtmlRenderer(sw);
         Pipeline.Setup(renderer);
@@ -78,7 +83,7 @@ internal static class Renderer
     public static string Page(string sidebarHtml, string contentHtml, string baseHref,
         string rootName, string? homeTooltip,
         IEnumerable<string>? libScripts = null, IEnumerable<string>? libStyles = null,
-        string theme = "light", string themeMode = "auto")
+        string theme = "light", string themeMode = "auto", string commentsJson = "[]")
     {
         var safeBase = WebUtility.HtmlEncode(baseHref);
         var homeBtn = homeTooltip is null
@@ -115,7 +120,9 @@ internal static class Renderer
             <div id="sidebar-tree">{{sidebarHtml}}</div>
             </nav>
             <main id="content"><article class="markdown-body">{{contentHtml}}</article></main>
+            <script nonce="{{nonce}}">window.__comments={{commentsJson}};</script>
             <script nonce="{{nonce}}">{{ChromeJs}}</script>
+            <script nonce="{{nonce}}">{{CommentsJs}}</script>
             {{libs}}
             </body>
             </html>
