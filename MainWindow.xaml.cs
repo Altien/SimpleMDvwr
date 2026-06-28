@@ -208,9 +208,11 @@ public partial class MainWindow : Window
         {
             SetClipboard(Comments.Format(_currentFile, _comments, msg["copyone:".Length..]));
         }
-        else if (msg == "copyall" && _currentFile is not null)
+        else if (msg.StartsWith("copyall:", OIC) && _currentFile is not null)
         {
-            SetClipboard(Comments.Format(_currentFile, _comments));
+            // The viewer passes the ids that actually anchored, so MISSING ones are excluded.
+            var ids = msg["copyall:".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+            SetClipboard(Comments.Format(_currentFile, _comments.Where(c => ids.Contains(c.Id)).ToList()));
         }
     }
 

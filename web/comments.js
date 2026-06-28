@@ -12,6 +12,11 @@
   var comments = Array.isArray(window.__comments) ? window.__comments : [];
   function sendAll() { vw.postMessage('comments:' + JSON.stringify(comments)); }
   function remove(id) { comments = comments.filter(function (c) { return c.id !== id; }); refresh(); sendAll(); }
+  // Copy all, but only the comments that actually anchored (skip MISSING ones).
+  function copyAll() {
+    var ids = comments.filter(function (c) { return !missingIds[c.id]; }).map(function (c) { return c.id; });
+    vw.postMessage('copyall:' + ids.join(','));
+  }
   // crypto.randomUUID needs a secure context, which NavigateToString pages aren't.
   function uid() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -77,7 +82,7 @@
   }
 
   // ---- highlight + margin icons ----------------------------------------------
-  var gutter;
+  var gutter, missingIds = {};   // ids that couldn't be anchored this render
   function refresh() {
     var hl = hasHL ? new Highlight() : null;
     if (gutter) gutter.remove();
@@ -86,8 +91,10 @@
     content.appendChild(gutter);
     var crect = content.getBoundingClientRect();
     var dirty = false;
+    missingIds = {};
     comments.forEach(function (c) {
       var r = anchor(c), top = 0, missing = !r;
+      if (missing) missingIds[c.id] = true;
       if (r) {
         var ln = nearestLine(r.startContainer, c.line);
         if (ln !== c.line) { c.line = ln; dirty = true; }
@@ -177,7 +184,7 @@
       var id = icon.dataset.id;
       showMenu(e.clientX, e.clientY, [
         { label: 'Copy comment text', run: function () { vw.postMessage('copyone:' + id); } },
-        { label: 'Copy all comments for this document', run: function () { vw.postMessage('copyall'); } },
+        { label: 'Copy all comments for this document', run: copyAll },
         { label: 'Delete comment', run: function () { remove(id); } },
         { label: 'Delete all comments', run: function () { comments = []; refresh(); sendAll(); } }
       ]);
