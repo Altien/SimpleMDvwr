@@ -32,6 +32,9 @@ internal static class ContentBuilder
     private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase)
         { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg" };
 
+    private static readonly HashSet<string> HtmlExts = new(StringComparer.OrdinalIgnoreCase)
+        { ".html", ".htm", ".xhtml" };
+
     // Extension -> Shiki language id. Anything text-like not listed falls back to "text".
     private static readonly Dictionary<string, string> LangByExt = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -76,6 +79,32 @@ internal static class ContentBuilder
                 NeedsShiki: html.Contains("language-", OIC),       // code blocks / code file
                 NeedsMermaid: html.Contains("class=\"mermaid\"", OIC),
                 NeedsMath: html.Contains("class=\"math\"", OIC));
+        }
+
+        // HTML: render it live in an iframe (relative assets resolve via the doc.local <base>),
+        // with a toggle to the syntax-highlighted source.
+        if (HtmlExts.Contains(ext))
+        {
+            if (size > RenderCap) return FileCard(path, ext, size, $"Too large to render ({FormatSize(size)})");
+            var src = Uri.EscapeDataString(Path.GetFileName(path));
+            var highlight = size <= HighlightCap;
+            var codeOpen = highlight ? "<code class=\"language-html\">" : "<code>";
+            var code = WebUtility.HtmlEncode(File.ReadAllText(path));
+            var html =
+                "<div class=\"htmlview\">" +
+                  "<div class=\"viewbar\"><button class=\"view-source-btn\" type=\"button\">View source</button></div>" +
+                  $"<iframe class=\"htmlframe\" src=\"{src}\" sandbox=\"allow-same-origin allow-scripts allow-popups allow-forms allow-modals\"></iframe>" +
+                  $"<div class=\"htmlsource\" hidden><pre>{codeOpen}{code}</code></pre></div>" +
+                "</div>";
+            return new Result(html, NeedsShiki: highlight);
+        }
+
+        // PDF: Chromium's built-in viewer renders it in the iframe.
+        if (ext.Equals(".pdf", OIC))
+        {
+            if (size > RenderCap) return FileCard(path, ext, size, $"Too large to render ({FormatSize(size)})");
+            var src = Uri.EscapeDataString(Path.GetFileName(path));
+            return new Result($"<div class=\"pdfview\"><iframe class=\"pdfframe\" src=\"{src}\" title=\"PDF\"></iframe></div>", false);
         }
 
         if (ImageExts.Contains(ext))

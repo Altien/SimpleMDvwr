@@ -12,4 +12,17 @@
   document.querySelectorAll('button.open-external').forEach(function (b) {
     if (vw) b.addEventListener('click', function () { vw.postMessage('open:' + b.dataset.path); });
   });
+
+  // HTML "View source" toggle: swap between the rendered iframe and the highlighted source.
+  document.querySelectorAll('.view-source-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var box = b.closest('.htmlview');
+      var frame = box.querySelector('.htmlframe');
+      var source = box.querySelector('.htmlsource');
+      var showSource = source.hasAttribute('hidden');
+      source.toggleAttribute('hidden', !showSource);
+      frame.toggleAttribute('hidden', showSource);
+      b.textContent = showSource ? 'View rendered' : 'View source';
+    });
+  });
 })();

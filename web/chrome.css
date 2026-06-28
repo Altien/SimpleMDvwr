@@ -52,6 +52,17 @@ a.file.current, a.file.current:hover { background: var(--accent-emphasis); color
 #content { overflow: auto; height: 100vh; background: var(--canvas); position: relative; }
 /* markdown-body keeps its own max-width/padding inside the content pane */
 
+/* ---- embedded HTML / PDF viewers ---- */
+.viewbar { margin-bottom: 8px; }
+.view-source-btn {
+  border: 1px solid var(--border); background: var(--canvas); color: var(--fg);
+  border-radius: 6px; padding: 4px 12px; cursor: pointer; font: inherit;
+}
+.view-source-btn:hover { background: var(--code-bg); }
+.htmlframe, .pdfframe {
+  width: 100%; height: 85vh; border: 1px solid var(--border); border-radius: 6px; background: #fff;
+}
+
 /* ---- comments ---- */
 ::highlight(mdcomment), ::highlight(mdpending) { background: #fff3a0; color: #1a1a1a; }
 

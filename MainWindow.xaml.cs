@@ -23,7 +23,8 @@ public partial class MainWindow : Window
     private string? _rootDir;
     private string? _projectRoot;
 
-    private readonly FileSystemWatcher _watcher = new();
+    private readonly FileSystemWatcher _watcher = new();      // current file content
+    private readonly FileSystemWatcher _treeWatcher = new();  // sidebar tree structure
     private readonly DispatcherTimer _reloadTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private string? _pendingScroll;
     private readonly Settings _settings = Settings.Load();
@@ -42,6 +43,22 @@ public partial class MainWindow : Window
         _watcher.Changed += bump;
         _watcher.Created += bump;
         _watcher.Renamed += (_, _) => Dispatcher.BeginInvoke(() => { _reloadTimer.Stop(); _reloadTimer.Start(); });
+
+        // Watch the whole root tree for added/removed/renamed files so the sidebar stays current.
+        // ponytail: recursive watch on a big root is a bit chatty during git ops, but it's debounced
+        // and only fires on structure changes (not content), so the cost is bounded.
+        _treeWatcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName;
+        _treeWatcher.IncludeSubdirectories = true;
+        _treeWatcher.Created += bump;
+        _treeWatcher.Deleted += bump;
+        _treeWatcher.Renamed += (_, _) => Dispatcher.BeginInvoke(() => { _reloadTimer.Stop(); _reloadTimer.Start(); });
+    }
+
+    private void WatchTree()
+    {
+        if (_rootDir is null) return;
+        try { _treeWatcher.Path = _rootDir; _treeWatcher.EnableRaisingEvents = true; }
+        catch (Exception ex) { Log.Warn(ex, "Tree watch failed for {0}", _rootDir); }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -104,6 +121,7 @@ public partial class MainWindow : Window
 
         MapHost(DocHost, _currentDir);
         MapHost(TreeHost, _rootDir);
+        WatchTree();
         RenderCurrent();
         Title = $"{Path.GetFileName(path)} — SimpleMDvwr";
         Log.Info("Loaded {0} ({1} comment(s))", path, _comments.Count);
@@ -189,6 +207,7 @@ public partial class MainWindow : Window
         {
             _rootDir = _projectRoot;
             MapHost(TreeHost, _rootDir);
+            WatchTree();
             RenderCurrent();
         }
         else if (msg.StartsWith("open:", OIC))
