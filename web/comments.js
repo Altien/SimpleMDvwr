@@ -11,6 +11,7 @@
 
   var comments = Array.isArray(window.__comments) ? window.__comments : [];
   function sendAll() { vw.postMessage('comments:' + JSON.stringify(comments)); }
+  function remove(id) { comments = comments.filter(function (c) { return c.id !== id; }); refresh(); sendAll(); }
   // crypto.randomUUID needs a secure context, which NavigateToString pages aren't.
   function uid() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -20,23 +21,34 @@
     while ((n = w.nextNode())) out.push(n);
     return out;
   }
-  // First Range inside `root` whose concatenated text contains `text` (spans inline tags).
+  // First Range inside `root` matching `text`, tolerant of whitespace differences.
+  // Selection.toString() collapses whitespace (e.g. a markdown soft line-break becomes a
+  // space), so we match against a whitespace-collapsed copy and map back to raw offsets.
   function findRange(root, text) {
-    if (!text) return null;
-    var nodes = textNodes(root), full = '', map = [];
-    for (var i = 0; i < nodes.length; i++) { map.push({ node: nodes[i], at: full.length }); full += nodes[i].nodeValue; }
-    var idx = full.indexOf(text);
-    if (idx < 0) return null;
-    var a = locate(map, idx), b = locate(map, idx + text.length);
-    if (!a || !b) return null;
+    var needle = (text || '').replace(/\s+/g, ' ').trim();
+    if (!needle) return null;
+    var nodes = textNodes(root);
+    var raw = '', owner = [];                 // owner[i] = {node, offset} for raw char i
+    for (var i = 0; i < nodes.length; i++) {
+      var v = nodes[i].nodeValue;
+      for (var j = 0; j < v.length; j++) owner.push({ node: nodes[i], offset: j });
+      raw += v;
+    }
+    var norm = '', n2r = [];                  // norm[k] -> raw index n2r[k]
+    for (var k = 0; k < raw.length; k++) {
+      if (/\s/.test(raw[k])) {
+        if (norm.length && norm[norm.length - 1] === ' ') continue; // collapse runs
+        norm += ' ';
+      } else norm += raw[k];
+      n2r.push(k);
+    }
+    var pos = norm.indexOf(needle);
+    if (pos < 0) return null;
+    var s = owner[n2r[pos]], e = owner[n2r[pos + needle.length - 1]];
     var r = document.createRange();
-    r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
+    r.setStart(s.node, s.offset);
+    r.setEnd(e.node, e.offset + 1);           // needle is trimmed -> last char is non-space
     return r;
-  }
-  function locate(map, pos) {
-    for (var i = map.length - 1; i >= 0; i--)
-      if (pos >= map[i].at) return { node: map[i].node, offset: pos - map[i].at };
-    return null;
   }
   // Prefer the block at the saved line, else search the whole article.
   function anchor(c) {
@@ -151,7 +163,9 @@
       var id = icon.dataset.id;
       showMenu(e.clientX, e.clientY, [
         { label: 'Copy comment text', run: function () { vw.postMessage('copyone:' + id); } },
-        { label: 'Copy all comments for this document', run: function () { vw.postMessage('copyall'); } }
+        { label: 'Copy all comments for this document', run: function () { vw.postMessage('copyall'); } },
+        { label: 'Delete comment', run: function () { remove(id); } },
+        { label: 'Delete all comments', run: function () { comments = []; refresh(); sendAll(); } }
       ]);
       return;
     }
