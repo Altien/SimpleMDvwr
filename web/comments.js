@@ -82,7 +82,7 @@
   }
 
   // ---- highlight + margin icons ----------------------------------------------
-  var gutter, missingIds = {};   // ids that couldn't be anchored this render
+  var gutter, missingIds = {}, placed = [];   // placed: {c, range} for anchored comments
   function refresh() {
     var hl = hasHL ? new Highlight() : null;
     if (gutter) gutter.remove();
@@ -92,6 +92,7 @@
     var crect = content.getBoundingClientRect();
     var dirty = false;
     missingIds = {};
+    placed = [];
     comments.forEach(function (c) {
       var r = anchor(c), top = 0, missing = !r;
       if (missing) missingIds[c.id] = true;
@@ -99,16 +100,19 @@
         var ln = nearestLine(r.startContainer, c.line);
         if (ln !== c.line) { c.line = ln; dirty = true; }
         if (hl) hl.add(r);
+        placed.push({ c: c, range: r });
         top = r.getBoundingClientRect().top - crect.top + content.scrollTop;
       }
       var icon = document.createElement('div');
       icon.className = 'comment-icon' + (missing ? ' missing' : '');
       icon.style.top = top + 'px';
-      icon.title = missing
-        ? 'MISSING — was line ' + c.line + ': “' + c.text + '”\n\n' + c.body
-        : c.body;
+      icon.title = missing ? 'MISSING — was line ' + c.line + ': “' + c.text + '”' : 'Click to view comment';
       icon.dataset.id = c.id;
       icon.textContent = missing ? '⚠' : '💬'; // ⚠ / 💬
+      icon.addEventListener('click', function () {
+        if (popEditing) return;
+        showPopup(c, icon.getBoundingClientRect(), { range: r });
+      });
       gutter.appendChild(icon);
     });
     if (hasHL) CSS.highlights.set('mdcomment', hl);
@@ -141,40 +145,116 @@
     m.style.top = Math.min(y, window.innerHeight - m.offsetHeight - 8) + 'px';
   }
 
-  // ---- comment editor ---------------------------------------------------------
-  function openEditor(range, text) {
-    setPending(range);
-    var box = document.createElement('div');
-    box.id = 'cmt-box';
-    var ta = document.createElement('textarea');
-    ta.placeholder = 'Your comment…';
-    var row = document.createElement('div');
-    row.className = 'cmt-row';
-    var save = document.createElement('button'); save.textContent = 'Save'; save.className = 'primary';
-    var cancel = document.createElement('button'); cancel.textContent = 'Cancel';
-    row.appendChild(cancel); row.appendChild(save);
-    box.appendChild(ta); box.appendChild(row);
-    document.body.appendChild(box);
-    var rect = range.getBoundingClientRect();
-    box.style.top = Math.min(rect.bottom + 6, window.innerHeight - box.offsetHeight - 10) + 'px';
-    box.style.left = Math.min(rect.left, window.innerWidth - box.offsetWidth - 10) + 'px';
-    ta.focus();
-    function close() { box.remove(); setPending(null); }
-    cancel.addEventListener('click', close);
-    ta.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') close();
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commit();
-    });
-    save.addEventListener('click', commit);
-    function commit() {
-      var body = ta.value.trim();
-      if (!body) { close(); return; }
-      comments.push({ id: uid(), line: nearestLine(range.startContainer, 0), text: text, body: body });
-      close();
-      refresh();
-      sendAll();
-    }
+  // ---- minimal markdown for the note body ------------------------------------
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function inline(s) {
+    return s
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')   // **bold**
+      .replace(/\*([^*]+)\*/g, '<strong>$1</strong>')       // *bold*
+      .replace(/_([^_]+)_/g, '<em>$1</em>')                 // _italic_
+      .replace(/`([^`]+)`/g, '<code>$1</code>');            // `code`
   }
+  function mdMini(src) {
+    var html = '', inList = false;
+    esc(src || '').split(/\r?\n/).forEach(function (ln) {
+      if (/^---+\s*$/.test(ln)) { if (inList) { html += '</ul>'; inList = false; } html += '<hr>'; return; }
+      var item = ln.match(/^\s*[-*]\s+(.*)$/);
+      if (item) { if (!inList) { html += '<ul>'; inList = true; } html += '<li>' + inline(item[1]) + '</li>'; return; }
+      if (inList) { html += '</ul>'; inList = false; }
+      if (ln.trim() === '') return;
+      html += '<p>' + inline(ln) + '</p>';
+    });
+    if (inList) html += '</ul>';
+    return html || '<p class="cmt-empty">(empty)</p>';
+  }
+
+  // ---- popup (retro Mac window): view / edit a note --------------------------
+  var popEl = null, popId = null, popEditing = false, hideTimer = null;
+  function closePopup() { if (popEl) popEl.remove(); popEl = null; popId = null; popEditing = false; setPending(null); }
+  function scheduleHide() { if (popEditing) return; clearTimeout(hideTimer); hideTimer = setTimeout(closePopup, 300); }
+
+  // opts: {edit, isNew, range}
+  function showPopup(c, rect, opts) {
+    opts = opts || {};
+    closePopup();
+    popId = c.id;
+    popEl = document.createElement('div');
+    popEl.className = 'cmt-pop';
+    var bar = document.createElement('div'); bar.className = 'cmt-title';
+    var close = document.createElement('button'); close.className = 'cmt-close'; close.title = 'Close';
+    var ttl = document.createElement('span'); ttl.className = 'cmt-ttl'; ttl.textContent = opts.isNew ? 'New comment' : 'Comment';
+    bar.appendChild(close); bar.appendChild(ttl);
+    var body = document.createElement('div'); body.className = 'cmt-body';
+    popEl.appendChild(bar); popEl.appendChild(body);
+    document.body.appendChild(popEl);
+
+    function place() {
+      var r = rect || article.getBoundingClientRect();
+      popEl.style.top = Math.max(8, Math.min(r.bottom + 8, window.innerHeight - popEl.offsetHeight - 12)) + 'px';
+      popEl.style.left = Math.max(8, Math.min(r.left, window.innerWidth - popEl.offsetWidth - 12)) + 'px';
+    }
+    function view() {
+      popEditing = false;
+      setPending(null);
+      body.innerHTML = '<div class="cmt-md">' + mdMini(c.body) + '</div>' +
+        '<div class="cmt-actions"><button class="cmt-edit">Edit</button></div>';
+      body.querySelector('.cmt-edit').addEventListener('click', edit);
+      place();
+    }
+    function edit() {
+      popEditing = true;
+      setPending(opts.range || null);
+      body.innerHTML = '';
+      var ta = document.createElement('textarea');
+      ta.className = 'cmt-ta';
+      ta.value = c.body || '';
+      ta.placeholder = 'Comment…  **bold**  *bold*  _italic_  `code`\n- bullet\n---';
+      var row = document.createElement('div'); row.className = 'cmt-actions';
+      var save = document.createElement('button'); save.className = 'cmt-save'; save.textContent = 'Save';
+      var cancel = document.createElement('button'); cancel.textContent = 'Cancel';
+      row.appendChild(cancel); row.appendChild(save);
+      body.appendChild(ta); body.appendChild(row);
+      place(); ta.focus();
+      ta.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') doCancel();
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) doSave();
+      });
+      save.addEventListener('click', doSave);
+      cancel.addEventListener('click', doCancel);
+      function doSave() {
+        var v = ta.value.trim();
+        if (!v) { if (opts.isNew) closePopup(); else view(); return; }
+        c.body = v;
+        if (opts.isNew) { comments.push(c); opts.isNew = false; }
+        popEditing = false;
+        refresh(); sendAll();
+        view();
+      }
+      function doCancel() { if (opts.isNew) closePopup(); else view(); }
+    }
+
+    close.addEventListener('click', closePopup);
+    popEl.addEventListener('mouseenter', function () { clearTimeout(hideTimer); });
+    popEl.addEventListener('mouseleave', scheduleHide);
+    if (opts.edit) edit(); else view();
+  }
+
+  // Hover a highlight -> show its note. (CSS highlights aren't hoverable, so hit-test rects.)
+  content.addEventListener('mousemove', function (e) {
+    if (popEditing) return;
+    var hit = null;
+    for (var i = 0; i < placed.length && !hit; i++) {
+      var rects = placed[i].range.getClientRects();
+      for (var k = 0; k < rects.length; k++) {
+        var b = rects[k];
+        if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) { hit = placed[i]; break; }
+      }
+    }
+    if (hit) {
+      clearTimeout(hideTimer);
+      if (popId !== hit.c.id) showPopup(hit.c, hit.range.getBoundingClientRect(), { range: hit.range });
+    } else if (popEl) scheduleHide();
+  });
 
   // ---- context menu wiring ----------------------------------------------------
   document.addEventListener('contextmenu', function (e) {
@@ -195,7 +275,12 @@
       e.preventDefault();
       var range = sel.getRangeAt(0).cloneRange();
       var text = sel.toString();
-      showMenu(e.clientX, e.clientY, [{ label: 'Comment', run: function () { openEditor(range, text); } }]);
+      showMenu(e.clientX, e.clientY, [{
+        label: 'Comment', run: function () {
+          var c = { id: uid(), line: nearestLine(range.startContainer, 0), text: text, body: '' };
+          showPopup(c, range.getBoundingClientRect(), { edit: true, isNew: true, range: range });
+        }
+      }]);
     }
     // otherwise: leave the native menu alone
   });
