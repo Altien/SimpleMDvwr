@@ -10,8 +10,11 @@
   var hasHL = typeof Highlight !== 'undefined' && window.CSS && CSS.highlights;
 
   var comments = Array.isArray(window.__comments) ? window.__comments : [];
+  var deleted = [];   // session-only: soft-deleted comments, restorable via the recycle icon
   function sendAll() { vw.postMessage('comments:' + JSON.stringify(comments)); }
   function remove(id) { comments = comments.filter(function (c) { return c.id !== id; }); refresh(); sendAll(); }
+  function softDelete(c) { comments = comments.filter(function (x) { return x.id !== c.id; }); deleted.push(c); closePopup(); refresh(); sendAll(); }
+  function restore(c) { deleted = deleted.filter(function (x) { return x.id !== c.id; }); comments.push(c); refresh(); sendAll(); }
   // Copy all, but only the comments that actually anchored (skip MISSING ones).
   function copyAll() {
     var ids = comments.filter(function (c) { return !missingIds[c.id]; }).map(function (c) { return c.id; });
@@ -115,6 +118,16 @@
       });
       gutter.appendChild(icon);
     });
+    deleted.forEach(function (c) {
+      var r = anchor(c), top = r ? r.getBoundingClientRect().top - crect.top + content.scrollTop : 0;
+      var icon = document.createElement('div');
+      icon.className = 'comment-icon deleted';
+      icon.style.top = top + 'px';
+      icon.title = 'Deleted — click to restore';
+      icon.textContent = '♻';
+      icon.addEventListener('click', function () { restore(c); });
+      gutter.appendChild(icon);
+    });
     if (hasHL) CSS.highlights.set('mdcomment', hl);
     if (dirty) sendAll();
   }
@@ -176,6 +189,9 @@
     + '<rect x="7" y="1.5" width="10" height="14.5" rx="5"/>'
     + '<line x1="9.2" y1="6" x2="14.8" y2="6"/><line x1="9.2" y1="9" x2="14.8" y2="9"/><line x1="9.2" y1="12" x2="14.8" y2="12"/>'
     + '<line x1="12" y1="16" x2="12" y2="19"/><ellipse cx="12" cy="20.3" rx="4" ry="1.3"/></svg>';
+  var TRASH_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+    + '<line x1="4" y1="6" x2="20" y2="6"/><path d="M7 6V4h10v2"/><path d="M6 6l1 14h10l1-14"/>'
+    + '<line x1="10" y1="10" x2="10" y2="16"/><line x1="14" y1="10" x2="14" y2="16"/></svg>';
   var activeTa = null, micBtn = null, micOn = false;
   function stopDictation() { if (micOn) { micOn = false; vw.postMessage('dictate:stop'); } }
   window.__dictation = function (t) {           // called by host with recognized text
@@ -222,8 +238,9 @@
       stopDictation(); activeTa = null; micBtn = null;
       setPending(null);
       body.innerHTML = '<div class="cmt-md">' + mdMini(c.body) + '</div>' +
-        '<div class="cmt-actions"><button class="cmt-edit">Edit</button></div>';
+        '<div class="cmt-actions"><button class="cmt-del" title="Delete comment">' + TRASH_SVG + '</button><button class="cmt-edit">Edit</button></div>';
       body.querySelector('.cmt-edit').addEventListener('click', edit);
+      body.querySelector('.cmt-del').addEventListener('click', function () { softDelete(c); });
       place();
     }
     function edit() {
@@ -261,7 +278,7 @@
         var v = ta.value.trim();
         if (!v) { if (opts.isNew) closePopup(); else view(); return; }
         c.body = v;
-        if (opts.isNew) { comments.push(c); opts.isNew = false; }
+        if (opts.isNew) { comments.push(c); deleted = deleted.filter(function (x) { return x.line !== c.line; }); opts.isNew = false; }
         popEditing = false;
         refresh(); sendAll();
         view();

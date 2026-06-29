@@ -79,6 +79,8 @@ a.file.current, a.file.current:hover { background: var(--accent-emphasis); color
   background: #d11; border-color: #a00; color: #fff;
 }
 .comment-icon.missing:hover { background: #f33; }
+.comment-icon.deleted { opacity: .55; border-style: dashed; }
+.comment-icon.deleted:hover { opacity: 1; background: var(--code-bg); }
 
 #cmt-menu {
   position: fixed; z-index: 10; min-width: 160px;
